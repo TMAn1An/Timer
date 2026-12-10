@@ -126,7 +126,19 @@ class Accent {
 
   /// Paused field for this accent (must differ from the accent itself).
   final Color? dusk;
-  const Accent(this.id, this.name, this.day, this.night, {this.dusk});
+
+  /// Optional warm paper for the soft themes.
+  final Color? paperDay;
+  final Color? paperNight;
+  const Accent(
+    this.id,
+    this.name,
+    this.day,
+    this.night, {
+    this.dusk,
+    this.paperDay,
+    this.paperNight,
+  });
 
   static const cobalt = Accent(
     'cobalt',
@@ -160,7 +172,44 @@ class Accent {
     dusk: Color(0xFF6B6F80),
   );
 
-  static const all = [cobalt, forest, teal, plum, graphite];
+  // Soft collection: dusty, muted tones on a warm paper. Kept well away from
+  // signal red so the last-minute change stays unmistakable.
+  static const rose = Accent(
+    'rose',
+    'Rose',
+    Color(0xFFAD4A72),
+    Color(0xFFC25E88),
+    paperDay: Color(0xFFFFF8FA),
+    paperNight: Color(0xFF140D11),
+  );
+  static const mauve = Accent(
+    'mauve',
+    'Mauve',
+    Color(0xFF85507E),
+    Color(0xFFA0689A),
+    paperDay: Color(0xFFFCF8FB),
+    paperNight: Color(0xFF130E13),
+  );
+  static const lavender = Accent(
+    'lavender',
+    'Lavender',
+    Color(0xFF6A55C8),
+    Color(0xFF8571E0),
+    paperDay: Color(0xFFFAF9FF),
+    paperNight: Color(0xFF0F0E17),
+  );
+  static const sage = Accent(
+    'sage',
+    'Sage',
+    Color(0xFF4F7565),
+    Color(0xFF67907E),
+    paperDay: Color(0xFFF9FBF8),
+    paperNight: Color(0xFF0D110F),
+  );
+
+  static const classic = [cobalt, forest, teal, plum, graphite];
+  static const soft = [rose, mauve, lavender, sage];
+  static const all = [...classic, ...soft];
 
   static Accent byId(String? id) =>
       all.firstWhere((a) => a.id == id, orElse: () => cobalt);
@@ -169,12 +218,14 @@ class Accent {
 Pal palFor(Brightness b, Accent a) {
   final base = b == Brightness.dark ? Pal.night : Pal.day;
   final brand = b == Brightness.dark ? a.night : a.day;
+  final paper =
+      (b == Brightness.dark ? a.paperNight : a.paperDay) ?? base.paper;
   return Pal(
-    paper: base.paper,
+    paper: paper,
     ink: base.ink,
     grey: base.grey,
     rule: base.rule,
-    tint: Color.lerp(base.paper, brand, b == Brightness.dark ? 0.2 : 0.09)!,
+    tint: Color.lerp(paper, brand, b == Brightness.dark ? 0.2 : 0.09)!,
     red: base.red,
     onInk: base.onInk,
     brand: brand,

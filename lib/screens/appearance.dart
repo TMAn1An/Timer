@@ -48,20 +48,47 @@ class AppearanceScreen extends StatelessWidget {
               const SizedBox(height: 28),
               const FieldLabel(
                 'Colour',
-                info: 'The main colour of the app and of the live screen while you are on time. Red is kept for the last minute and overtime in every theme, so it always means hurry.',
+                info: 'The main colour of the app and of the live screen while you are on time. Soft themes also warm the background. Red is kept for the last minute and overtime in every theme, so it always means hurry.',
               ),
-              Row(
-                children: [
-                  for (var i = 0; i < Accent.all.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 10),
-                    Expanded(child: _Swatch(Accent.all[i])),
-                  ],
-                ],
-              ),
+              _SwatchRow(label: 'Classic', accents: Accent.classic),
+              const SizedBox(height: 18),
+              _SwatchRow(label: 'Soft', accents: Accent.soft),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A labelled row of five swatch slots; shorter rows keep the same size.
+class _SwatchRow extends StatelessWidget {
+  final String label;
+  final List<Accent> accents;
+  const _SwatchRow({required this.label, required this.accents});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: Type.small(p.grey, w: FontWeight.w600)),
+        const SizedBox(height: 8),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < 5; i++) ...[
+              if (i > 0) const SizedBox(width: 10),
+              Expanded(
+                child: i < accents.length
+                    ? _Swatch(accents[i])
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ],
+        ),
+      ],
     );
   }
 }

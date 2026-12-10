@@ -29,8 +29,9 @@ One committed colour, used in large flat fields:
   its explanation in a bottom sheet.
 
 **Themes:** the palette button on the setup screen opens Appearance. Choose
-System, Light or Dark, and a main colour: Cobalt, Forest, Teal, Plum or
-Graphite. Red is never offered as a theme colour, because it always means
+System, Light or Dark, and a main colour. **Classic:** Cobalt, Forest, Teal,
+Plum, Graphite. **Soft:** Rose, Mauve, Lavender, Sage, which are dusty tones on a
+warm off-white paper. Red is never offered as a theme colour, because it always means
 time pressure. The choice is saved.
 
 ## The tactile language
@@ -112,7 +113,7 @@ flutter build apk --release
 # -> build/app/outputs/flutter-apk/app-release.apk
 ```
 
-A prebuilt APK is in [`release/`](release/) (`Tactus-1.1.0.apk`). It is signed with the debug key,
+Download the APK from the [latest release](https://github.com/TMAn1An/Timer/releases/latest). A copy is also in [`release/`](release/) (`Tactus-1.1.0.apk`). It is signed with the debug key,
 so it is fine for sideloading but needs your own signing key before going to the Play Store.
 
 Requires Android 7.0+ (API 24). Built with Flutter 3.50.
