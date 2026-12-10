@@ -31,6 +31,8 @@ object Patterns {
         "headsup" to p(0, 220, 160, 220, 160, 220),
         // Last call: one long, two short. One minute left.
         "lastcall" to p(0, 650, 200, 110, 140, 110),
+        // Section: short, short, long. Move to the next section.
+        "section" to p(0, 80, 130, 80, 130, 420),
         // Wrap: three long buzzes. Time is up.
         "wrap" to p(0, 900, 250, 900, 250, 900),
         // Overtime: two long buzzes, repeats while running over.

@@ -92,7 +92,11 @@ class _SessionScreenState extends State<SessionScreen> {
       next = 'Pocket your phone now.';
     } else if (s.nextCueAtMs >= s.elapsedMs && s.nextCuePattern.isNotEmpty) {
       final cue = cueById(s.nextCuePattern);
-      next = 'Next: ${cue.name} in ${clock(s.nextCueAtMs - s.elapsedMs)}';
+      final si = widget.config.sectionAt(s.nextCueAtMs);
+      final name = cue.id == 'section' && si >= 0
+          ? widget.config.sections[si].name
+          : cue.name;
+      next = 'Next: $name in ${clock(s.nextCueAtMs - s.elapsedMs)}';
     } else if (over) {
       next = 'Time is up.';
     } else {
@@ -131,7 +135,9 @@ class _SessionScreenState extends State<SessionScreen> {
                         const Spacer(),
                         InfoDot(
                           'While you present',
-                          'You can lock the screen and put the phone away. The timer keeps running and every cue still vibrates. The screen turns red in the last minute. To stop, press and hold the end button.',
+                          widget.config.volumeControl
+                              ? 'You can lock the screen and put the phone away. The timer keeps running and every cue still vibrates. Press volume down twice to pause or resume. The screen turns red in the last minute. To stop, press and hold the end button.'
+                              : 'You can lock the screen and put the phone away. The timer keeps running and every cue still vibrates. The screen turns red in the last minute. To stop, press and hold the end button.',
                           color: soft,
                         ),
                       ],
@@ -145,6 +151,7 @@ class _SessionScreenState extends State<SessionScreen> {
                             elapsedMs: s.elapsedMs,
                             cues: plan,
                             style: DialStyle.field(field),
+                            sectionStarts: widget.config.sectionStarts,
                             center: countIn
                                 ? Text(
                                     '${(-s.elapsedMs + 999) ~/ 1000}',
@@ -155,6 +162,46 @@ class _SessionScreenState extends State<SessionScreen> {
                         ),
                       ),
                     ),
+                    if (widget.config.hasSections && !countIn && !over)
+                      Builder(
+                        builder: (context) {
+                          final i = widget.config.sectionAt(s.elapsedMs);
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    widget.config.sections[i].name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Type.head(white)
+                                        .copyWith(fontSize: 20),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: white.withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    '${i + 1} of ${widget.config.sections.length}',
+                                    style: Type.small(
+                                      white,
+                                      w: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.baseline,
                       textBaseline: TextBaseline.alphabetic,

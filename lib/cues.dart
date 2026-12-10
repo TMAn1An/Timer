@@ -55,6 +55,13 @@ const cueLastCall = CueInfo(
   [0, 650, 200, 110, 140, 110],
   urgent: true,
 );
+const cueSection = CueInfo(
+  'section',
+  'Next section',
+  'Short, short, long.',
+  'Time to move to your next section.',
+  [0, 80, 130, 80, 130, 420],
+);
 const cueWrap = CueInfo(
   'wrap',
   'Time’s up',
@@ -83,6 +90,7 @@ const cuePause = CueInfo(
 const allCues = [
   cueGo,
   cuePulse,
+  cueSection,
   cueHeadsUp,
   cueLastCall,
   cueWrap,

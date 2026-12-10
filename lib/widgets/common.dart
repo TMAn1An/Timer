@@ -49,6 +49,65 @@ Future<void> showInfo(BuildContext context, String title, String body) {
   );
 }
 
+/// Asks for a short name. Returns the trimmed text, or null if cancelled.
+Future<String?> askName(
+  BuildContext context, {
+  required String title,
+  String initial = '',
+}) {
+  final p = context.pal;
+  final ctrl = TextEditingController(text: initial);
+  return showDialog<String>(
+    context: context,
+    builder: (context) {
+      void done() {
+        final t = ctrl.text.trim();
+        Navigator.of(context).pop(t.isEmpty ? null : t);
+      }
+
+      return AlertDialog(
+        backgroundColor: p.paper,
+        surfaceTintColor: p.paper,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(title, style: Type.head(p.ink).copyWith(fontSize: 20)),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          maxLength: 28,
+          textCapitalization: TextCapitalization.sentences,
+          style: Type.body(p.ink),
+          cursorColor: p.brand,
+          onSubmitted: (_) => done(),
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: p.tint,
+            counterText: '',
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none,
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            style: TextButton.styleFrom(foregroundColor: p.grey),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: done,
+            style: TextButton.styleFrom(foregroundColor: p.brand),
+            child: const Text(
+              'Save',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
 /// Small circled "i" that opens [showInfo].
 class InfoDot extends StatelessWidget {
   final String title;
@@ -283,7 +342,16 @@ class CueRow extends StatelessWidget {
 class CueSheet extends StatelessWidget {
   final List<PlannedCue> cues;
   final int highlightUpToMs;
-  const CueSheet({super.key, required this.cues, this.highlightUpToMs = -1});
+
+  /// Optional names that replace a cue's name at a given time
+  /// (used to show which section starts).
+  final Map<int, String> labels;
+  const CueSheet({
+    super.key,
+    required this.cues,
+    this.highlightUpToMs = -1,
+    this.labels = const {},
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -313,7 +381,11 @@ class CueSheet extends StatelessWidget {
                     ),
                     Expanded(
                       child: Text(
-                        c.cue.name,
+                        c.cue.id == 'section'
+                            ? (labels[c.atMs] ?? c.cue.name)
+                            : c.cue.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: Type.body(done ? p.grey : p.ink)
                             .copyWith(fontWeight: FontWeight.w600),
                       ),
@@ -375,6 +447,9 @@ class ClockDial extends StatelessWidget {
   final List<PlannedCue> cues;
   final DialStyle? style;
   final Widget? center;
+
+  /// Section start times; drawn as an inner ring split into arcs.
+  final List<int> sectionStarts;
   const ClockDial({
     super.key,
     required this.totalMs,
@@ -382,6 +457,7 @@ class ClockDial extends StatelessWidget {
     required this.cues,
     this.style,
     this.center,
+    this.sectionStarts = const [],
   });
 
   @override
@@ -394,6 +470,7 @@ class ClockDial extends StatelessWidget {
           elapsedMs,
           cues,
           style ?? DialStyle.paper(context.pal),
+          sectionStarts,
         ),
         child: center == null ? null : Center(child: center),
       ),
@@ -406,7 +483,8 @@ class _DialPainter extends CustomPainter {
   final int elapsed;
   final List<PlannedCue> cues;
   final DialStyle s;
-  _DialPainter(this.total, this.elapsed, this.cues, this.s);
+  final List<int> sections;
+  _DialPainter(this.total, this.elapsed, this.cues, this.s, this.sections);
 
   double _angle(int ms) => -math.pi / 2 + 2 * math.pi * (ms / total);
 
@@ -461,6 +539,31 @@ class _DialPainter extends CustomPainter {
           ..strokeCap = StrokeCap.round
           ..color = q.cue.urgent ? s.urgent : s.mark,
       );
+    }
+
+    // Sections: an inner ring of arcs, the current one solid.
+    if (sections.length > 1) {
+      final rr = r - 62;
+      for (var i = 0; i < sections.length; i++) {
+        final from = sections[i];
+        final to = i + 1 < sections.length ? sections[i + 1] : total;
+        final current = elapsed >= from && elapsed < to;
+        const gap = 0.06;
+        final a0 = _angle(from) + gap / 2;
+        final sweep = 2 * math.pi * ((to - from) / total) - gap;
+        if (sweep <= 0) continue;
+        canvas.drawArc(
+          Rect.fromCircle(center: c, radius: rr),
+          a0,
+          sweep,
+          false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = current ? 6 : 3
+            ..color = current ? s.mark : s.tick,
+        );
+      }
     }
 
     if (elapsed < 0) return; // count-in: a number sits in the middle

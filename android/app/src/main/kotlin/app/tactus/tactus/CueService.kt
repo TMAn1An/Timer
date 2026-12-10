@@ -8,6 +8,9 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.media.VolumeProvider
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -57,6 +60,11 @@ class CueService : Service() {
     private var nextOvertimeAt = 0L
     private var wakeLock: PowerManager.WakeLock? = null
 
+    // Volume-button control: a media session with a remote volume provider
+    // receives volume key presses, also while the screen is locked.
+    private var mediaSession: MediaSession? = null
+    private var lastDownPress = 0L
+
     private val tick = object : Runnable {
         override fun run() = onTick()
     }
@@ -91,7 +99,41 @@ class CueService : Service() {
 
         startInForeground()
         acquireWakeLock()
+        if (intent.getBooleanExtra("volumeControl", false)) startVolumeControl() else stopVolumeControl()
         onTick()
+    }
+
+    private fun startVolumeControl() {
+        if (mediaSession != null) return
+        val session = MediaSession(this, "tactus")
+        session.setPlaybackToRemote(object : VolumeProvider(VOLUME_CONTROL_RELATIVE, 100, 50) {
+            override fun onAdjustVolume(direction: Int) {
+                if (direction >= 0) return
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastDownPress < 700) {
+                    lastDownPress = 0L
+                    if (!running) return
+                    if (paused) resume() else pause()
+                } else {
+                    lastDownPress = now
+                }
+            }
+        })
+        session.setPlaybackState(
+            PlaybackState.Builder()
+                .setState(PlaybackState.STATE_PLAYING, 0L, 1f)
+                .build()
+        )
+        session.isActive = true
+        mediaSession = session
+    }
+
+    private fun stopVolumeControl() {
+        mediaSession?.let {
+            it.isActive = false
+            it.release()
+        }
+        mediaSession = null
     }
 
     private fun pause() {
@@ -118,6 +160,7 @@ class CueService : Service() {
         paused = false
         nextCueAtMs = -1
         nextCuePattern = ""
+        stopVolumeControl()
         releaseWakeLock()
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
         else @Suppress("DEPRECATION") stopForeground(true)
@@ -246,6 +289,7 @@ class CueService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(tick)
+        stopVolumeControl()
         running = false
         releaseWakeLock()
         super.onDestroy()

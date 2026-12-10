@@ -42,6 +42,7 @@ through fabric.
 | --- | --- | --- |
 | Go | one crisp tap | The clock started (or resumed) |
 | Checkpoint | two quick taps | A checkpoint passed (halfway, or every N min) |
+| Next section | short, short, long | Move on to your next section |
 | Heads-up | three firm beats | A warning: N minutes left |
 | Last call | one long, two short | One minute left |
 | Time's up | three long buzzes | Time is over |
@@ -60,6 +61,21 @@ silent mode and Do Not Disturb.
 3. **Present:** press Start, pocket the phone during the count-in, lock the screen.
    A lock-screen notification shows a live countdown. Ending a session needs a
    press-and-hold, so a pocket brush can't stop it.
+
+## Features
+
+- **Sections:** split a talk into named parts (Opening 3 min, Main points
+  17 min, Close 5 min). You feel *short, short, long* when it is time to move
+  on. The live screen shows the current part, and the dial has a ring of
+  section arcs. With sections on, the talk length is the sum of the parts.
+- **Presets:** save the current setup under a name and load it with one tap
+  from the bookmark button. Three starters are included (Lightning talk,
+  Class presentation, Conference talk) and can be deleted.
+- **Volume-button control:** press volume down twice quickly to pause or
+  resume without taking the phone out. It uses a media session with a remote
+  volume provider, so on most phones it also works with the screen locked.
+  While a talk runs, the volume buttons control Tactus instead of the
+  volume. It can be turned off in setup.
 
 ## Architecture
 

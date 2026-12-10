@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -50,6 +52,41 @@ void main() {
     expect(ids, ['0:go', '300:headsup', '540:lastcall', '600:wrap']);
     const h = SessionConfig(minutes: 20, checkpoint: -1, warnings: {30});
     expect(h.plan().map((p) => p.cue.id), ['go', 'pulse', 'wrap']);
+  });
+
+  test('sections set the length and add section cues', () {
+    const c = SessionConfig(
+      checkpoint: 0,
+      warnings: {1},
+      sections: [Section('A', 3), Section('B', 5), Section('C', 2)],
+    );
+    expect(c.minutes, 10);
+    final ids = c.plan().map((p) => '${p.atMs ~/ 1000}:${p.cue.id}').toList();
+    expect(ids, [
+      '0:go',
+      '180:section',
+      '480:section',
+      '540:lastcall',
+      '600:wrap',
+    ]);
+    expect(c.sectionAt(200000), 1);
+    expect(c.sectionAt(599000), 2);
+  });
+
+  test('config survives a JSON round trip', () {
+    const c = SessionConfig(
+      minutes: 7,
+      checkpoint: 2,
+      warnings: {3, 1},
+      overtime: false,
+      countIn: 10,
+      sections: [Section('Intro', 2), Section('Demo', 5)],
+      volumeControl: false,
+    );
+    final d = SessionConfig.fromJson(
+      jsonDecode(jsonEncode(c.toJson())) as Map<String, dynamic>,
+    );
+    expect(d.toJson(), c.toJson());
   });
 
   testWidgets('setup renders', (t) async {

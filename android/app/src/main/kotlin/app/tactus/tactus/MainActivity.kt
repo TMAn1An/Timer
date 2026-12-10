@@ -26,6 +26,7 @@ class MainActivity : FlutterActivity() {
                             putExtra("overtimeEveryMs", (call.argument<Number>("overtimeEveryMs") ?: 0).toLong())
                             putExtra("cueTimes", times)
                             putExtra("cuePatterns", patterns)
+                            putExtra("volumeControl", call.argument<Boolean>("volumeControl") ?: false)
                         }
                         if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
                         result.success(true)

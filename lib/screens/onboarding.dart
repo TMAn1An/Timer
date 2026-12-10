@@ -197,7 +197,7 @@ class _FeelPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _Page(
-      title: 'Learn the six cues.',
+      title: 'Learn the cues.',
       body: 'Tap Feel on each one.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
