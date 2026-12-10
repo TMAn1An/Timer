@@ -35,7 +35,7 @@ void main() {
     t.view.physicalSize = const Size(360 * 3, 640 * 3); // small phone
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);
-    await t.pumpWidget(MaterialApp(theme: T.theme(), home: w));
+    await t.pumpWidget(MaterialApp(theme: buildTheme(Brightness.light), home: w));
     await t.pump(const Duration(milliseconds: 300));
   }
 
@@ -53,7 +53,7 @@ void main() {
     expect(find.text('Tactus'), findsOneWidget);
     await t.tap(find.text('30'));
     await t.pump();
-    expect(find.text('Start 30 min'), findsOneWidget);
+    expect(find.text('Start 30-minute talk'), findsOneWidget);
   });
 
   testWidgets('onboarding pages render', (t) async {
@@ -62,7 +62,7 @@ void main() {
       await t.tap(find.byType(TextButton).last);
       await t.pumpAndSettle();
     }
-    expect(find.text('Get started'), findsOneWidget);
+    expect(find.text('Set up my first talk'), findsOneWidget);
   });
 
   testWidgets('library renders', (t) async {
@@ -76,7 +76,7 @@ void main() {
       await pump(t, const SessionScreen(config: SessionConfig()));
       await t.pump(const Duration(milliseconds: 250));
     }
-    expect(find.text('OVERTIME'), findsOneWidget);
+    expect(find.text('Overtime'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 }

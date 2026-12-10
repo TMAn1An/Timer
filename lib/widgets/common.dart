@@ -1,213 +1,195 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../cues.dart';
 import '../engine.dart';
 import '../theme.dart';
 
-/// Selectable pill. Selected = solid signal colour, otherwise outlined.
-class Pill extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  const Pill(
-    this.label, {
-    super.key,
-    required this.selected,
-    required this.onTap,
-  });
+/// Heavy rule across the top of a screen, as on a printed timetable.
+class TopRule extends StatelessWidget {
+  const TopRule({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: GestureDetector(
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onTap();
-        },
-        child: IntrinsicWidth(
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
-            constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: selected ? T.accent : T.bg,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(
-                color: selected ? T.accent : T.line,
-                width: 1.5,
-              ),
-            ),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: selected ? T.onAccent : T.text,
-                fontWeight: FontWeight.w600,
-                fontSize: 15,
-                fontFeatures: T.tabular,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      Container(height: 4, color: context.pal.ink);
 }
 
-class SectionLabel extends StatelessWidget {
+/// A field heading with an optional note underneath.
+class FieldLabel extends StatelessWidget {
   final String title;
-  final String? hint;
-  const SectionLabel(this.title, {super.key, this.hint});
+  final String? note;
+  const FieldLabel(this.title, {super.key, this.note});
 
   @override
   Widget build(BuildContext context) {
+    final p = context.pal;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title.toUpperCase(),
-            style: const TextStyle(
-              color: T.text,
-              fontSize: 12,
-              letterSpacing: 1.6,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          if (hint != null) ...[
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                hint!,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: T.muted, fontSize: 13),
-              ),
-            ),
-          ],
+          Text(title, style: Type.head(p.ink)),
+          if (note != null) Text(note!, style: Type.small(p.grey)),
         ],
       ),
     );
   }
 }
 
-/// Draws a vibration rhythm as flat bars: bar length = buzz length.
+/// Joined row of square cells. Works for single and multiple choice.
+class Segments<V> extends StatelessWidget {
+  final List<V> values;
+  final String Function(V) label;
+  final bool Function(V) selected;
+  final ValueChanged<V> onTap;
+  const Segments({
+    super.key,
+    required this.values,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Container(
+      height: 48,
+      decoration: BoxDecoration(border: Border.all(color: p.ink, width: 1.5)),
+      child: Row(
+        children: [
+          for (var i = 0; i < values.length; i++)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: selected(values[i]),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    onTap(values[i]);
+                  },
+                  child: Container(
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: selected(values[i]) ? p.ink : p.paper,
+                      border: i == 0
+                          ? null
+                          : Border(left: BorderSide(color: p.ink, width: 1.5)),
+                    ),
+                    child: Text(
+                      label(values[i]),
+                      maxLines: 1,
+                      style: Type.small(
+                        selected(values[i]) ? p.onInk : p.ink,
+                        w: FontWeight.w600,
+                      ).copyWith(fontSize: 15),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A vibration rhythm drawn as bars, like a line of notation.
+/// All cues share one scale so their lengths compare honestly.
 class Rhythm extends StatelessWidget {
   final CueInfo cue;
-  final Color color;
+  final Color? color;
   final double height;
-
-  /// Width used by the longest cue; every cue shares this scale so their
-  /// lengths compare honestly.
   final double width;
   const Rhythm(
     this.cue, {
     super.key,
-    this.color = T.text,
-    this.height = 10,
-    this.width = 150,
+    this.color,
+    this.height = 8,
+    this.width = 120,
   });
 
   static const longestMs = 3200;
 
   @override
   Widget build(BuildContext context) {
+    final p = context.pal;
+    final c = color ?? (cue.urgent ? p.red : p.ink);
     final msPerPx = longestMs / width;
-    final children = <Widget>[];
     final s = cue.segments;
-    for (var i = 0; i < s.length; i++) {
-      final w = s[i] / msPerPx;
-      if (i.isEven) {
-        if (w > 0) children.add(SizedBox(width: w));
-      } else {
-        children.add(
-          Container(
-            width: w,
-            height: height * (0.45 + 0.55 * cue.strength),
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(height / 2),
-            ),
-          ),
-        );
-      }
-    }
     return SizedBox(
       height: height,
-      child: Row(mainAxisSize: MainAxisSize.min, children: children),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < s.length; i++)
+            if (i.isEven)
+              SizedBox(width: s[i] / msPerPx)
+            else
+              Container(
+                width: math.max(4, s[i] / msPerPx),
+                height: height * (cue.strength < 1 ? 0.5 : 1),
+                color: c,
+              ),
+        ],
+      ),
     );
   }
 }
 
-/// One row of the cue library with a "Feel" button.
-class CueTile extends StatelessWidget {
+/// One cue in the library: name, how it feels, and a Feel button.
+class CueRow extends StatelessWidget {
   final CueInfo cue;
   final bool felt;
   final VoidCallback? onFelt;
-  const CueTile(this.cue, {super.key, this.felt = false, this.onFelt});
+  const CueRow(this.cue, {super.key, this.felt = false, this.onFelt});
 
   @override
   Widget build(BuildContext context) {
+    final p = context.pal;
+    void feel() {
+      Engine.preview(cue.id);
+      onFelt?.call();
+    }
+
     return InkWell(
-      onTap: () {
-        Engine.preview(cue.id);
-        onFelt?.call();
-      },
+      onTap: feel,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
+        padding: const EdgeInsets.symmetric(vertical: 16),
         child: Row(
           children: [
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    cue.name,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  Text(cue.name, style: Type.head(p.ink)),
                   const SizedBox(height: 2),
-                  Text(
-                    '${cue.feel} · ${cue.meaning}',
-                    style: const TextStyle(color: T.muted, fontSize: 13.5),
-                  ),
-                  const SizedBox(height: 10),
-                  Rhythm(cue, color: felt ? T.accent : T.text, width: 140),
+                  Text('${cue.feel} ${cue.meaning}', style: Type.small(p.grey)),
+                  const SizedBox(height: 12),
+                  Rhythm(cue),
                 ],
               ),
             ),
             const SizedBox(width: 16),
-            Container(
+            SizedBox(
+              width: 84,
               height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: felt ? T.accent : T.line, width: 1.5),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    felt ? Icons.check : Icons.vibration,
-                    size: 18,
-                    color: felt ? T.accent : T.text,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Feel',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: felt ? T.accent : T.text,
-                    ),
-                  ),
-                ],
+              child: OutlinedButton(
+                onPressed: feel,
+                style: OutlinedButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  backgroundColor: felt ? p.ink : p.paper,
+                  foregroundColor: felt ? p.onInk : p.ink,
+                  side: BorderSide(color: p.ink, width: 1.5),
+                  shape: const RoundedRectangleBorder(),
+                ),
+                child: Text(
+                  felt ? 'Again' : 'Feel',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
               ),
             ),
           ],
@@ -217,124 +199,207 @@ class CueTile extends StatelessWidget {
   }
 }
 
-/// Horizontal strip of the talk with a tick for each planned cue.
-class CueTimeline extends StatelessWidget {
+/// The plan as a timetable: large hanging times, cue names beside them.
+class CueSheet extends StatelessWidget {
   final List<PlannedCue> cues;
+  final int highlightUpToMs;
+  const CueSheet({super.key, required this.cues, this.highlightUpToMs = -1});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Column(
+      children: [
+        for (final c in cues)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: p.rule)),
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 96,
+                  child: Text(
+                    clockFloor(c.atMs),
+                    style: Type.figure(
+                      22,
+                      highlightUpToMs >= c.atMs
+                          ? p.grey
+                          : (c.cue.urgent ? p.red : p.ink),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    c.cue.name,
+                    style: Type.body(highlightUpToMs >= c.atMs ? p.grey : p.ink)
+                        .copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                Rhythm(c.cue, width: 84, height: 7),
+              ],
+            ),
+          ),
+        Container(height: 1, color: p.rule),
+      ],
+    );
+  }
+}
+
+/// The talk drawn as a clock face. One turn of the hand is the whole talk.
+/// Cue marks sit on the rim; elapsed time is shaded; the hand is red.
+class ClockDial extends StatelessWidget {
   final int totalMs;
-  final double progress; // 0..1, or -1 to hide
-  const CueTimeline({
+  final int elapsedMs;
+  final List<PlannedCue> cues;
+  final Widget? center;
+  const ClockDial({
     super.key,
-    required this.cues,
     required this.totalMs,
-    this.progress = -1,
+    required this.elapsedMs,
+    required this.cues,
+    this.center,
   });
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, box) {
-        final w = box.maxWidth;
-        double x(int ms) => (ms / totalMs).clamp(0.0, 1.0) * w;
-        return SizedBox(
-          height: 28,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 13,
-                child: Container(height: 2, color: T.line),
-              ),
-              if (progress >= 0)
-                Positioned(
-                  left: 0,
-                  top: 12,
-                  child: Container(
-                    height: 4,
-                    width: w * progress.clamp(0.0, 1.0),
-                    color: T.accent,
-                  ),
-                ),
-              for (final c in cues)
-                Positioned(
-                  left: x(c.atMs) - _tickW(c) / 2,
-                  top: 14 - _tickH(c) / 2,
-                  child: Container(
-                    width: _tickW(c),
-                    height: _tickH(c),
-                    decoration: BoxDecoration(
-                      color: progress >= 0 && c.atMs <= progress * totalMs
-                          ? T.accent
-                          : T.text,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
+    return AspectRatio(
+      aspectRatio: 1,
+      child: CustomPaint(
+        painter: _DialPainter(totalMs, elapsedMs, cues, context.pal),
+        child: center == null ? null : Center(child: center),
+      ),
     );
   }
-
-  double _tickH(PlannedCue c) => switch (c.cue.id) {
-    'wrap' || 'go' => 24,
-    'pulse' => 12,
-    _ => 18,
-  };
-  double _tickW(PlannedCue c) => c.cue.id == 'pulse' ? 3 : 4;
 }
 
-/// Primary full-width action.
+class _DialPainter extends CustomPainter {
+  final int total;
+  final int elapsed;
+  final List<PlannedCue> cues;
+  final Pal p;
+  _DialPainter(this.total, this.elapsed, this.cues, this.p);
+
+  double _angle(int ms) => -math.pi / 2 + 2 * math.pi * (ms / total);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.shortestSide / 2 - 3;
+    final over = elapsed >= total;
+    Offset at(double a, double rad) =>
+        c + Offset(math.cos(a) * rad, math.sin(a) * rad);
+
+    // Elapsed sector.
+    if (elapsed > 0) {
+      final frac = (elapsed / total).clamp(0.0, 1.0);
+      canvas.drawArc(
+        Rect.fromCircle(center: c, radius: r),
+        -math.pi / 2,
+        2 * math.pi * frac,
+        true,
+        Paint()..color = p.tint,
+      );
+    }
+
+    // Rim.
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..color = over ? p.red : p.ink,
+    );
+
+    // Minute ticks.
+    final minutes = total ~/ 60000;
+    final step = minutes <= 30 ? 1 : (minutes <= 90 ? 5 : 10);
+    final tick = Paint()
+      ..strokeWidth = 1.5
+      ..color = p.grey;
+    for (var m = 0; m < minutes; m += step) {
+      final a = _angle(m * 60000);
+      final major = step == 1 && m % 5 == 0;
+      canvas.drawLine(
+        at(a, r - (major ? 14 : 9)),
+        at(a, r - 3),
+        tick..strokeWidth = major ? 2.5 : 1.5,
+      );
+    }
+
+    // Cue marks, drawn inside the minute ticks.
+    for (final q in cues) {
+      final a = _angle(q.atMs);
+      final pulse = q.cue.id == 'pulse';
+      canvas.drawLine(
+        at(a, r - (pulse ? 34 : 44)),
+        at(a, r - 18),
+        Paint()
+          ..strokeWidth = pulse ? 4 : 7
+          ..color = q.cue.urgent ? p.red : p.ink,
+      );
+    }
+
+    // Hand (hidden during the count-in, when a number sits in the middle).
+    if (elapsed < 0) return;
+    final a = _angle(elapsed.clamp(0, total));
+    final hand = Paint()
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.square
+      ..color = p.red;
+    canvas.drawLine(at(a + math.pi, r * 0.14), at(a, r - 8), hand);
+    canvas.drawCircle(c, 8, Paint()..color = p.red);
+    canvas.drawCircle(c, 2.5, Paint()..color = p.paper);
+  }
+
+  @override
+  bool shouldRepaint(_DialPainter o) =>
+      o.elapsed != elapsed || o.total != total || o.p != p || o.cues != cues;
+}
+
+/// Full-width rectangular button. Solid ink by default.
 class BigButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final bool outlined;
-  final IconData? icon;
   const BigButton(
     this.label, {
     super.key,
     this.onPressed,
     this.outlined = false,
-    this.icon,
   });
 
   @override
   Widget build(BuildContext context) {
-    final fg = outlined ? T.text : T.onAccent;
+    final p = context.pal;
     return SizedBox(
-      height: 60,
+      height: 58,
       width: double.infinity,
       child: TextButton(
         onPressed: onPressed,
         style: TextButton.styleFrom(
-          backgroundColor: outlined ? T.bg : T.accent,
-          foregroundColor: fg,
+          backgroundColor: outlined ? p.paper : p.ink,
+          foregroundColor: outlined ? p.ink : p.onInk,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(30),
             side: outlined
-                ? const BorderSide(color: T.line, width: 1.5)
+                ? BorderSide(color: p.ink, width: 1.5)
                 : BorderSide.none,
           ),
-          textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(
+            fontFamily: 'Archivo',
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+          ),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, color: fg),
-              const SizedBox(width: 10),
-            ],
-            Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
-          ],
-        ),
+        child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
     );
   }
 }
 
-/// Press-and-hold to confirm, so a pocket brush can never end a talk.
+/// Press and hold to confirm, so a pocket brush can never end a talk.
 class HoldToConfirm extends StatefulWidget {
   final String label;
   final VoidCallback onConfirmed;
@@ -366,6 +431,7 @@ class _HoldToConfirmState extends State<HoldToConfirm>
 
   @override
   Widget build(BuildContext context) {
+    final p = context.pal;
     return GestureDetector(
       onTapDown: (_) => _c.forward(),
       onTapUp: (_) => _c.reverse(),
@@ -373,26 +439,22 @@ class _HoldToConfirmState extends State<HoldToConfirm>
       child: AnimatedBuilder(
         animation: _c,
         builder: (context, _) => Container(
-          height: 60,
+          height: 58,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: T.line, width: 1.5),
+            border: Border.all(color: p.ink, width: 1.5),
           ),
-          clipBehavior: Clip.antiAlias,
           child: Stack(
             children: [
               FractionallySizedBox(
                 widthFactor: _c.value,
-                child: Container(color: T.danger),
+                child: Container(color: p.red),
               ),
               Center(
                 child: Text(
-                  _c.value > 0 ? 'Keep holding…' : widget.label,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: T.text,
-                  ),
+                  _c.value > 0 ? 'Keep holding' : widget.label,
+                  maxLines: 1,
+                  style: Type.body(_c.value > 0.5 ? Colors.white : p.ink)
+                      .copyWith(fontWeight: FontWeight.w700, fontSize: 17),
                 ),
               ),
             ],

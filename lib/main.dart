@@ -11,14 +11,6 @@ import 'theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: T.bg,
-      statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: T.bg,
-      systemNavigationBarIconBrightness: Brightness.light,
-    ),
-  );
   final prefs = await SharedPreferences.getInstance();
   final config = await SessionConfig.load();
   final state = await Engine.state();
@@ -71,7 +63,23 @@ class _TactusAppState extends State<TactusApp> {
       title: 'Tactus',
       navigatorKey: _nav,
       debugShowCheckedModeBanner: false,
-      theme: T.theme(),
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
+      builder: (context, child) {
+        final p = context.pal;
+        final dark = Theme.of(context).brightness == Brightness.dark;
+        final icons = dark ? Brightness.light : Brightness.dark;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            statusBarColor: p.paper,
+            statusBarIconBrightness: icons,
+            statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+            systemNavigationBarColor: p.paper,
+            systemNavigationBarIconBrightness: icons,
+          ),
+          child: child!,
+        );
+      },
       home: _onboarded
           ? SetupScreen(initial: widget.config)
           : OnboardingScreen(onDone: () => setState(() => _onboarded = true)),

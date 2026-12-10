@@ -10,21 +10,23 @@ class LibraryScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.pal;
     return Scaffold(
-      appBar: AppBar(title: const Text('Cue library')),
+      appBar: AppBar(title: Text('Cue library', style: Type.figure(22, p.ink))),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           children: [
-            const Text(
-              'Every cue has its own rhythm. Tap one to feel it. Cues vibrate even in silent mode.',
-              style: TextStyle(color: T.muted, fontSize: 15, height: 1.4),
+            Text(
+              'Each cue has its own rhythm. Tap one to feel it. Cues come through in silent mode.',
+              style: Type.body(p.grey),
             ),
-            const SizedBox(height: 8),
-            for (final c in allCues) ...[CueTile(c), const Divider(height: 1)],
-            const SizedBox(height: 24),
+            const SizedBox(height: 12),
+            Container(height: 4, color: p.ink),
+            for (final c in allCues) ...[CueRow(c), const Divider()],
+            const SizedBox(height: 28),
             BigButton(
-              'Replay the intro',
+              'Replay the introduction',
               outlined: true,
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute(

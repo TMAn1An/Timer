@@ -12,6 +12,18 @@ phone can stay in a pocket or palm and the presenter's eyes stay on the room.
 everyone in time without anyone reading a clock. That is the product: time
 you feel, delivered as a beat.
 
+## Design
+
+Tactus is designed like a railway timetable and a station clock: white
+paper, black type, square corners and printed rules. **Signal red is used only
+for time pressure**: warnings, last call, time's up and overtime. Everything
+else is black. Figures are set in the wide cut of Archivo, so times read like
+departure boards.
+
+The live screen is a clock face where **one turn of the hand is the whole
+talk**. Every cue is a mark on the rim, and the elapsed part is shaded. Dark
+mode follows the system and keeps the same design.
+
 ## The tactile language
 
 Every cue differs in **rhythm**, not only in strength, so they can be told apart
@@ -45,11 +57,12 @@ silent mode and Do Not Disturb.
 ```
 lib/
   main.dart              App entry, routes to onboarding or setup, re-attaches to a running session
-  theme.dart             Palette: black, white, one signal colour; no gradients or shadows
+  theme.dart             Day and night palettes (paper, ink, grey, signal red) and the type scale
   cues.dart              The cue vocabulary (names, meaning, rhythm) mirrored from Kotlin
   engine.dart            SessionConfig + cue planner, and the MethodChannel to the native engine
   screens/               onboarding, setup, session, cue library
-  widgets/common.dart    Pills, rhythm bars, cue timeline, hold-to-confirm
+  widgets/common.dart    Clock dial, cue sheet, segmented controls, rhythm bars, hold-to-confirm
+assets/fonts/            Archivo (SIL Open Font License)
 android/app/src/main/kotlin/app/tactus/tactus/
   CueService.kt          Foreground service: owns the clock, fires cues, holds a partial wake lock
   Patterns.kt            Vibration waveforms (alarm usage)
@@ -73,7 +86,7 @@ flutter build apk --release
 # -> build/app/outputs/flutter-apk/app-release.apk
 ```
 
-A prebuilt APK is in [`release/`](release/). It is signed with the debug key,
+A prebuilt APK is in [`release/`](release/) (`Tactus-1.1.0.apk`). It is signed with the debug key,
 so it is fine for sideloading but needs your own signing key before going to the Play Store.
 
 Requires Android 7.0+ (API 24). Built with Flutter 3.50.

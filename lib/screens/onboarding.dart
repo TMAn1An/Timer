@@ -8,7 +8,7 @@ import '../engine.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-/// Four short pages: what it is, feel the cues, a pocket test, stage tips.
+/// Four short steps: what it is, feel the cues, a pocket test, stage tips.
 class OnboardingScreen extends StatefulWidget {
   final bool replay;
   final VoidCallback? onDone;
@@ -56,34 +56,36 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final nextLabel = switch (_page) {
-      0 => 'Show me',
-      1 => _felt.length >= 3 ? 'Next' : 'Next',
-      2 => 'Next',
-      _ => 'Get started',
-    };
+    final p = context.pal;
     return Scaffold(
       body: SafeArea(
         child: Column(
           children: [
+            Row(
+              children: [
+                for (var i = 0; i < _count; i++)
+                  Expanded(
+                    child: Container(
+                      height: 4,
+                      margin: EdgeInsets.only(right: i < _count - 1 ? 3 : 0),
+                      color: i <= _page ? p.ink : p.rule,
+                    ),
+                  ),
+              ],
+            ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 12, 0),
+              padding: const EdgeInsets.fromLTRB(20, 6, 8, 0),
               child: Row(
                 children: [
-                  for (var i = 0; i < _count; i++)
-                    Expanded(
-                      child: Container(
-                        height: 4,
-                        margin: const EdgeInsets.only(right: 6),
-                        decoration: BoxDecoration(
-                          color: i <= _page ? T.accent : T.line,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
+                  Text(
+                    'Step ${_page + 1} of $_count',
+                    style: Type.small(p.grey),
+                  ),
+                  const Spacer(),
                   TextButton(
                     onPressed: _finish,
-                    child: const Text('Skip', style: TextStyle(color: T.muted)),
+                    style: TextButton.styleFrom(foregroundColor: p.ink),
+                    child: const Text('Skip'),
                   ),
                 ],
               ),
@@ -104,8 +106,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-              child: BigButton(nextLabel, onPressed: _next),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: BigButton(
+                _page == _count - 1 ? 'Set up my first talk' : 'Continue',
+                onPressed: _next,
+              ),
             ),
           ],
         ),
@@ -122,24 +127,14 @@ class _Page extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.pal;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 40, 24, 24),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
       children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 38,
-            height: 1.05,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -1,
-          ),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          body,
-          style: const TextStyle(color: T.muted, fontSize: 17, height: 1.45),
-        ),
-        if (child != null) ...[const SizedBox(height: 28), child!],
+        Text(title, style: Type.title(p.ink)),
+        const SizedBox(height: 12),
+        Text(body, style: Type.body(p.grey)),
+        if (child != null) ...[const SizedBox(height: 24), child!],
       ],
     );
   }
@@ -148,30 +143,31 @@ class _Page extends StatelessWidget {
 class _Intro extends StatelessWidget {
   const _Intro();
 
+  static const _sample = SessionConfig(
+    minutes: 20,
+    checkpoint: -1,
+    warnings: {5, 1},
+  );
+
   @override
   Widget build(BuildContext context) {
+    final p = context.pal;
     return _Page(
-      title: 'Feel your time.\nKeep your eyes\non the room.',
-      body: 'Tactus taps out the milestones of your talk as vibrations. Your phone stays in your pocket or palm. You never have to look at a clock.',
+      title: 'Feel your time. Keep your eyes on the room.',
+      body: 'Tactus marks the milestones of your talk with vibrations. Your phone stays in your pocket or hand, and you never need to look at a clock.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final c in [cueGo, cuePulse, cueHeadsUp, cueLastCall, cueWrap])
-            Padding(
-              padding: const EdgeInsets.only(bottom: 18),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 110,
-                    child: Text(
-                      c.name,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  Rhythm(c, color: T.accent, height: 12),
-                ],
-              ),
-            ),
+          ClockDial(
+            totalMs: _sample.totalMs,
+            elapsedMs: 7 * 60000,
+            cues: _sample.plan(),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'A 20-minute talk, 7 minutes in. Each mark on the rim is a cue you will feel. Red marks mean time is running short.',
+            style: Type.small(p.grey),
+          ),
         ],
       ),
     );
@@ -185,21 +181,24 @@ class _FeelPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.pal;
     return _Page(
-      title: 'Learn the\nlanguage.',
-      body: 'Each cue has its own rhythm, so you can tell them apart without thinking. Tap each one and feel it.',
+      title: 'Learn the six cues.',
+      body: 'They differ in rhythm, not just strength, so you can tell them apart through fabric. Tap each one.',
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Container(height: 4, color: p.ink),
           for (final c in allCues) ...[
-            CueTile(c, felt: felt.contains(c.id), onFelt: () => onFelt(c.id)),
-            const Divider(height: 1),
+            CueRow(c, felt: felt.contains(c.id), onFelt: () => onFelt(c.id)),
+            const Divider(),
           ],
           const SizedBox(height: 12),
           Text(
-            '${felt.length} of ${allCues.length} felt',
-            style: TextStyle(
-              color: felt.length == allCues.length ? T.accent : T.muted,
-            ),
+            felt.length == allCues.length
+                ? 'You have felt all six.'
+                : '${felt.length} of ${allCues.length} felt.',
+            style: Type.small(p.grey),
           ),
         ],
       ),
@@ -260,75 +259,35 @@ class _PocketTestState extends State<_PocketTest> {
 
   @override
   Widget build(BuildContext context) {
-    PlannedCue? last;
-    for (final p in _plan) {
-      if (_s.elapsedMs >= p.atMs) last = p;
-    }
-    final status = !_active
-        ? null
-        : _s.elapsedMs < 0
-        ? 'Pocket it now… ${(-_s.elapsedMs + 999) ~/ 1000}'
-        : 'Just felt: ${last?.cue.name ?? '-'}';
-
+    final p = context.pal;
+    final elapsed = _active ? _s.elapsedMs : 0;
     return _Page(
-      title: 'Try it in\nyour pocket.',
-      body: 'Run a 30-second demo talk. Put the phone where it will be on stage and notice each cue as it arrives. You can lock the screen.',
+      title: 'Try it in your pocket.',
+      body: 'A 30-second practice talk. Put the phone where it will be on stage and notice each cue as it arrives.',
       child: Column(
         children: [
-          CueTimeline(
-            cues: _plan,
-            totalMs: _total,
-            progress: _active ? (_s.elapsedMs / _total).clamp(0.0, 1.0) : 0,
-          ),
-          const SizedBox(height: 10),
-          for (final p in _plan)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 44,
-                    child: Text(
-                      '${p.atMs ~/ 1000}s',
-                      style: const TextStyle(
-                        color: T.muted,
-                        fontFeatures: T.tabular,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      p.cue.name,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: _active && _s.elapsedMs >= p.atMs
-                            ? T.accent
-                            : T.text,
-                      ),
-                    ),
-                  ),
-                  Rhythm(p.cue, height: 8, width: 90),
-                ],
+          Center(
+            child: SizedBox(
+              width: 220,
+              child: ClockDial(
+                totalMs: _total,
+                elapsedMs: elapsed,
+                cues: _plan,
+                center: _active && elapsed < 0
+                    ? Text(
+                        '${(-elapsed + 999) ~/ 1000}',
+                        style: Type.figure(56, p.ink),
+                      )
+                    : null,
               ),
             ),
-          const SizedBox(height: 20),
-          SizedBox(
-            height: 24,
-            child: status == null
-                ? null
-                : Text(
-                    status,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 20),
+          CueSheet(cues: _plan, highlightUpToMs: _active ? elapsed : -1),
+          const SizedBox(height: 20),
           BigButton(
-            _active ? 'Stop demo' : 'Run 30-second demo',
+            _active ? 'Stop the practice' : 'Start the practice talk',
             outlined: true,
-            icon: _active ? Icons.stop : Icons.play_arrow_rounded,
             onPressed: _active ? _cancel : _run,
           ),
         ],
@@ -342,64 +301,43 @@ class _Tips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget tip(IconData i, String t, String b) => Padding(
-      padding: const EdgeInsets.only(bottom: 22),
-      child: Row(
+    final p = context.pal;
+    Widget tip(String t, String b) => Container(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: p.rule)),
+      ),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(i, color: T.accent),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  t,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  b,
-                  style: const TextStyle(
-                    color: T.muted,
-                    fontSize: 14.5,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          Text(t, style: Type.head(p.ink)),
+          const SizedBox(height: 4),
+          Text(b, style: Type.body(p.grey)),
         ],
       ),
     );
     return _Page(
-      title: 'Before you\ngo on stage.',
+      title: 'Before you present.',
       body: 'Three things that make it work every time.',
       child: Column(
         children: [
           tip(
-            Icons.notifications_none,
             'Allow the notification',
-            'It keeps the timer alive while the screen is off and shows a live countdown on your lock screen.',
+            'It keeps the timer running while the screen is off, and puts a countdown on your lock screen.',
           ),
           tip(
-            Icons.do_not_disturb_on_outlined,
             'Silent mode is fine',
-            'Cues are sent as alarm vibrations, so they still come through when your phone is muted.',
+            'Cues are sent as alarm vibrations, so they come through when the phone is muted.',
           ),
           tip(
-            Icons.back_hand_outlined,
             'Keep it against you',
-            'A front pocket or your palm works best. A bag or jacket hanging loose will soften the cues.',
+            'A front pocket or your hand works best. A loose jacket or a bag softens the cues.',
           ),
-          const SizedBox(height: 4),
+          Container(height: 1, color: p.rule),
+          const SizedBox(height: 20),
           BigButton(
             'Allow notifications',
             outlined: true,
-            icon: Icons.notifications_active_outlined,
             onPressed: Engine.requestNotifications,
           ),
         ],
