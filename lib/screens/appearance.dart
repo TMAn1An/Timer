@@ -53,6 +53,17 @@ class AppearanceScreen extends StatelessWidget {
               _SwatchRow(label: 'Classic', accents: Accent.classic),
               const SizedBox(height: 18),
               _SwatchRow(label: 'Soft', accents: Accent.soft),
+              const SizedBox(height: 28),
+              const FieldLabel(
+                'App icon',
+                info: 'Match colour gives the home-screen icon the colour you picked above. The icon shape always follows your launcher. On Android 13 and later, turn on Themed icons in your wallpaper settings and the icon takes on your phone\u2019s colours instead. Some launchers take a few seconds to show a changed icon.',
+              ),
+              Segments<bool>(
+                values: const [false, true],
+                label: (v) => v ? 'Match colour' : 'Cobalt',
+                selected: (v) => appSettings.matchIcon == v,
+                onTap: appSettings.setMatchIcon,
+              ),
             ],
           ),
         ),

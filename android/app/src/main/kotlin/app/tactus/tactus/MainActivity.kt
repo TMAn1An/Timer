@@ -1,6 +1,7 @@
 package app.tactus.tactus
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -48,6 +49,10 @@ class MainActivity : FlutterActivity() {
                         Patterns.play(this, call.argument<String>("pattern") ?: "go")
                         result.success(true)
                     }
+                    "setIcon" -> {
+                        setLauncherIcon(call.argument<String>("id") ?: "cobalt")
+                        result.success(true)
+                    }
                     "hasVibrator" -> result.success(Patterns.hasVibrator(this))
                     "requestNotifications" -> {
                         if (Build.VERSION.SDK_INT >= 33 &&
@@ -60,6 +65,23 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /** Enables the launcher alias for [id] and disables the others. */
+    private fun setLauncherIcon(id: String) {
+        val ids = listOf("cobalt", "forest", "teal", "plum", "graphite", "rose", "mauve", "lavender", "sage")
+        val wanted = if (id in ids) id else "cobalt"
+        val pm = packageManager
+        // Enable the new one first so there is never a moment with no launcher entry.
+        val order = listOf(wanted) + ids.filter { it != wanted }
+        for (key in order) {
+            val component = ComponentName(this, "app.tactus.tactus.Icon" + key.replaceFirstChar { it.uppercase() })
+            val state = if (key == wanted) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            if (pm.getComponentEnabledSetting(component) != state) {
+                pm.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
+            }
+        }
     }
 
     private fun send(action: String) {

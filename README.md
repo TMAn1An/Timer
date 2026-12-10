@@ -31,7 +31,13 @@ One committed colour, used in large flat fields:
 **Themes:** the palette button on the setup screen opens Appearance. Choose
 System, Light or Dark, and a main colour. **Classic:** Cobalt, Forest, Teal,
 Plum, Graphite. **Soft:** Rose, Mauve, Lavender, Sage, which are dusty tones on a
-warm off-white paper. Red is never offered as a theme colour, because it always means
+warm off-white paper.
+
+**App icon:** the icon is an adaptive icon, so its shape follows your launcher
+(circle, squircle, rounded square, teardrop). It includes a monochrome layer,
+so with *Themed icons* on (Android 13+) it takes your wallpaper colours. In
+Appearance, *App icon: Match colour* switches the home-screen icon to the
+colour you chose (one launcher alias per colour). Red is never offered as a theme colour, because it always means
 time pressure. The choice is saved.
 
 ## The tactile language
@@ -113,7 +119,7 @@ flutter build apk --release
 # -> build/app/outputs/flutter-apk/app-release.apk
 ```
 
-Download the APK from [`release/`](release/) (`Tactus-1.6.0.apk`). It is signed with the debug key,
+Download the APK from [`release/`](release/) (`Tactus-1.7.0.apk`). It is signed with the debug key,
 so it is fine for sideloading but needs your own signing key before going to the Play Store.
 
 Requires Android 7.0+ (API 24). Built with Flutter 3.50.

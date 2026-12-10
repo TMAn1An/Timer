@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#2536E8</color>
+    <color name="icon_cobalt">#2536E8</color>
+    <color name="icon_forest">#0B7A55</color>
+    <color name="icon_teal">#00707E</color>
+    <color name="icon_plum">#6B1FB0</color>
+    <color name="icon_graphite">#24262F</color>
+    <color name="icon_rose">#AD4A72</color>
+    <color name="icon_mauve">#85507E</color>
+    <color name="icon_lavender">#6A55C8</color>
+    <color name="icon_sage">#4F7565</color>
 </resources>

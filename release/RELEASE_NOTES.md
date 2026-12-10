@@ -8,7 +8,8 @@ Tactus helps presenters keep time by feel. Distinct vibration patterns mark your
 - **Presets:** save setups and load them with one tap.
 - **Volume buttons:** press volume down twice to pause or resume without taking the phone out.
 - **Themes:** System, Light or Dark mode, and nine colours. Classic: Cobalt, Forest, Teal, Plum, Graphite. Soft: Rose, Mauve, Lavender, Sage.
+- **App icon that follows your phone:** the shape follows your launcher, it recolours with Themed icons on Android 13+, and it can match your chosen app colour.
 - **First-run guide** with a 30-second practice talk.
 
 ### Install
-Download `Tactus-1.6.0.apk` below and open it on an Android phone (Android 7.0 or later). You may need to allow installs from unknown sources. The APK is signed with a development key, so it is for direct install, not the Play Store.
+Download `Tactus-1.7.0.apk` below and open it on an Android phone (Android 7.0 or later). You may need to allow installs from unknown sources. The APK is signed with a development key, so it is for direct install, not the Play Store.

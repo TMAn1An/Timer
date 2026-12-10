@@ -310,6 +310,11 @@ class Engine {
   static Future<void> stop() => _ch.invokeMethod('stop');
   static Future<void> preview(String pattern) =>
       _ch.invokeMethod('preview', {'pattern': pattern});
+
+  /// Switches the home-screen icon to the given colour theme.
+  static Future<void> setIcon(String id) =>
+      _ch.invokeMethod('setIcon', {'id': id});
+
   static Future<void> requestNotifications() =>
       _ch.invokeMethod('requestNotifications');
 
