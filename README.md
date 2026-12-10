@@ -28,7 +28,10 @@ One committed colour, used in large flat fields:
 - Screens carry no helper text. An info icon beside a setting or cue opens
   its explanation in a bottom sheet.
 
-Dark mode follows the system.
+**Themes:** the palette button on the setup screen opens Appearance. Choose
+System, Light or Dark, and a main colour: Cobalt, Forest, Teal, Plum or
+Graphite. Red is never offered as a theme colour, because it always means
+time pressure. The choice is saved.
 
 ## The tactile language
 
@@ -62,6 +65,7 @@ silent mode and Do Not Disturb.
 
 ```
 lib/
+  settings.dart          Saved appearance choices (colour, light/dark)
   main.dart              App entry, routes to onboarding or setup, re-attaches to a running session
   theme.dart             Day and night palettes (paper, ink, grey, signal red) and the type scale
   cues.dart              The cue vocabulary (names, meaning, rhythm) mirrored from Kotlin

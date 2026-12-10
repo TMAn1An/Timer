@@ -6,6 +6,7 @@ import 'engine.dart';
 import 'screens/onboarding.dart';
 import 'screens/session.dart';
 import 'screens/setup.dart';
+import 'settings.dart';
 import 'theme.dart';
 
 Future<void> main() async {
@@ -14,6 +15,7 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
   final config = await SessionConfig.load();
   final state = await Engine.state();
+  await appSettings.load();
   runApp(
     TactusApp(
       onboarded: prefs.getBool('onboarded') ?? false,
@@ -59,12 +61,20 @@ class _TactusAppState extends State<TactusApp> {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: appSettings,
+      builder: (context, _) => _app(),
+    );
+  }
+
+  Widget _app() {
     return MaterialApp(
       title: 'Tactus',
       navigatorKey: _nav,
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
+      themeMode: appSettings.mode,
+      theme: buildTheme(Brightness.light, appSettings.accent),
+      darkTheme: buildTheme(Brightness.dark, appSettings.accent),
       builder: (context, child) {
         final p = context.pal;
         final dark = Theme.of(context).brightness == Brightness.dark;

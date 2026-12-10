@@ -116,8 +116,75 @@ class Type {
       );
 }
 
-ThemeData buildTheme(Brightness b) {
-  final p = b == Brightness.dark ? Pal.night : Pal.day;
+/// A main colour the user can pick. Red is never offered: it is kept for
+/// time pressure in every theme.
+class Accent {
+  final String id;
+  final String name;
+  final Color day;
+  final Color night;
+
+  /// Paused field for this accent (must differ from the accent itself).
+  final Color? dusk;
+  const Accent(this.id, this.name, this.day, this.night, {this.dusk});
+
+  static const cobalt = Accent(
+    'cobalt',
+    'Cobalt',
+    Color(0xFF2536E8),
+    Color(0xFF3346F5),
+  );
+  static const forest = Accent(
+    'forest',
+    'Forest',
+    Color(0xFF0B7A55),
+    Color(0xFF12935F),
+  );
+  static const teal = Accent(
+    'teal',
+    'Teal',
+    Color(0xFF00707E),
+    Color(0xFF00899A),
+  );
+  static const plum = Accent(
+    'plum',
+    'Plum',
+    Color(0xFF6B1FB0),
+    Color(0xFF8233CC),
+  );
+  static const graphite = Accent(
+    'graphite',
+    'Graphite',
+    Color(0xFF24262F),
+    Color(0xFF3A3D4A),
+    dusk: Color(0xFF6B6F80),
+  );
+
+  static const all = [cobalt, forest, teal, plum, graphite];
+
+  static Accent byId(String? id) =>
+      all.firstWhere((a) => a.id == id, orElse: () => cobalt);
+}
+
+Pal palFor(Brightness b, Accent a) {
+  final base = b == Brightness.dark ? Pal.night : Pal.day;
+  final brand = b == Brightness.dark ? a.night : a.day;
+  return Pal(
+    paper: base.paper,
+    ink: base.ink,
+    grey: base.grey,
+    rule: base.rule,
+    tint: Color.lerp(base.paper, brand, b == Brightness.dark ? 0.2 : 0.09)!,
+    red: base.red,
+    onInk: base.onInk,
+    brand: brand,
+    onBrand: base.onBrand,
+    dusk: a.dusk ?? base.dusk,
+  );
+}
+
+ThemeData buildTheme(Brightness b, [Accent accent = Accent.cobalt]) {
+  final p = palFor(b, accent);
   final base = ThemeData(
     useMaterial3: true,
     brightness: b,

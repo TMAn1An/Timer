@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tactus/engine.dart';
 import 'package:tactus/screens/onboarding.dart';
+import 'package:tactus/screens/appearance.dart';
 import 'package:tactus/screens/library.dart';
+import 'package:tactus/settings.dart';
 import 'package:tactus/screens/session.dart';
 import 'package:tactus/screens/setup.dart';
 import 'package:tactus/theme.dart';
@@ -35,7 +37,9 @@ void main() {
     t.view.physicalSize = const Size(360 * 3, 640 * 3); // small phone
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);
-    await t.pumpWidget(MaterialApp(theme: buildTheme(Brightness.light), home: w));
+    await t.pumpWidget(
+      MaterialApp(theme: buildTheme(Brightness.light), home: w),
+    );
     await t.pump(const Duration(milliseconds: 300));
   }
 
@@ -63,6 +67,16 @@ void main() {
       await t.pumpAndSettle();
     }
     expect(find.text('Set up my first talk'), findsOneWidget);
+  });
+
+  testWidgets('appearance renders and switches colour', (t) async {
+    await pump(t, const AppearanceScreen());
+    await t.tap(find.text('Forest'));
+    await t.pump();
+    expect(appSettings.accent.id, 'forest');
+    await t.tap(find.text('Dark'));
+    await t.pump();
+    expect(appSettings.mode, ThemeMode.dark);
   });
 
   testWidgets('library renders', (t) async {

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../engine.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'appearance.dart';
 import 'library.dart';
 import 'session.dart';
 
@@ -88,24 +89,22 @@ class _SetupScreenState extends State<SetupScreen> {
                             ).copyWith(letterSpacing: 0),
                           ),
                           const Spacer(),
-                          TextButton(
-                            onPressed: () => Navigator.of(context).push(
+                          _HeaderIcon(
+                            icon: Icons.graphic_eq,
+                            tooltip: 'Cue library',
+                            onTap: () => Navigator.of(context).push(
                               MaterialPageRoute(
                                 builder: (_) => const LibraryScreen(),
                               ),
                             ),
-                            style: TextButton.styleFrom(
-                              foregroundColor: p.onBrand,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 0,
-                              ),
-                            ),
-                            child: const Text(
-                              'Cue library',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                decoration: TextDecoration.underline,
-                                decorationColor: Colors.white,
+                          ),
+                          const SizedBox(width: 8),
+                          _HeaderIcon(
+                            icon: Icons.palette_outlined,
+                            tooltip: 'Appearance',
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const AppearanceScreen(),
                               ),
                             ),
                           ),
@@ -283,6 +282,39 @@ class _Stepper extends StatelessWidget {
         const SizedBox(width: 8),
         cell(1, Icons.add),
       ],
+    );
+  }
+}
+
+/// Square white-on-colour icon button for the cobalt header.
+class _HeaderIcon extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  const _HeaderIcon({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: p.onBrand.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Icon(icon, color: p.onBrand, size: 22),
+          ),
+        ),
+      ),
     );
   }
 }

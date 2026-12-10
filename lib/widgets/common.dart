@@ -479,7 +479,13 @@ class _DialPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DialPainter o) =>
-      o.elapsed != elapsed || o.total != total || o.cues != cues;
+      o.elapsed != elapsed ||
+      o.total != total ||
+      o.cues != cues ||
+      o.s.rim != s.rim ||
+      o.s.mark != s.mark ||
+      o.s.sector != s.sector ||
+      o.s.hole != s.hole;
 }
 
 /// Full-width button. Solid cobalt by default; [soft] is a tinted block.
