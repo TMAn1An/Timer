@@ -1,0 +1,253 @@
+package app.tactus.tactus
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+
+/**
+ * Foreground service that owns the presentation clock and fires the
+ * vibration cues, so timing stays exact while the phone is locked in a pocket.
+ *
+ * Time model: "elapsed" is talk time in ms. It is negative during the
+ * count-in, 0 at the "go" tap, [totalMs] at time-up, and above that in overtime.
+ */
+class CueService : Service() {
+
+    data class Cue(val atMs: Long, val pattern: String)
+
+    companion object {
+        const val ACTION_START = "app.tactus.START"
+        const val ACTION_PAUSE = "app.tactus.PAUSE"
+        const val ACTION_RESUME = "app.tactus.RESUME"
+        const val ACTION_STOP = "app.tactus.STOP"
+
+        private const val CHANNEL_ID = "tactus_session"
+        private const val NOTIFICATION_ID = 7
+
+        // Shared state, read by MainActivity's method channel.
+        @Volatile var running = false
+        @Volatile var paused = false
+        @Volatile var totalMs = 0L
+        @Volatile private var anchorRealtime = 0L   // realtime at which elapsed == 0 (while not paused)
+        @Volatile private var pausedElapsed = 0L
+        @Volatile var nextCueAtMs: Long = -1
+        @Volatile var nextCuePattern: String = ""
+
+        fun elapsedMs(): Long =
+            if (!running) 0L
+            else if (paused) pausedElapsed
+            else SystemClock.elapsedRealtime() - anchorRealtime
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var cues: List<Cue> = emptyList()
+    private var cueIndex = 0
+    private var overtimeEveryMs = 0L
+    private var nextOvertimeAt = 0L
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    private val tick = object : Runnable {
+        override fun run() = onTick()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_START -> start(intent)
+            ACTION_PAUSE -> pause()
+            ACTION_RESUME -> resume()
+            ACTION_STOP -> stopSession()
+            else -> if (!running) stopSelf()
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun start(intent: Intent) {
+        handler.removeCallbacks(tick)
+        totalMs = intent.getLongExtra("totalMs", 0L)
+        val countInMs = intent.getLongExtra("countInMs", 0L)
+        overtimeEveryMs = intent.getLongExtra("overtimeEveryMs", 0L)
+        val cueTimes = intent.getLongArrayExtra("cueTimes") ?: LongArray(0)
+        val cuePatterns = intent.getStringArrayExtra("cuePatterns") ?: emptyArray()
+        cues = cueTimes.indices.map { Cue(cueTimes[it], cuePatterns[it]) }.sortedBy { it.atMs }
+        cueIndex = 0
+        nextOvertimeAt = totalMs + overtimeEveryMs
+
+        anchorRealtime = SystemClock.elapsedRealtime() + countInMs
+        paused = false
+        running = true
+
+        startInForeground()
+        acquireWakeLock()
+        onTick()
+    }
+
+    private fun pause() {
+        if (!running || paused) return
+        pausedElapsed = elapsedMs()
+        paused = true
+        handler.removeCallbacks(tick)
+        Patterns.play(this, "pause")
+        updateNotification()
+    }
+
+    private fun resume() {
+        if (!running || !paused) return
+        anchorRealtime = SystemClock.elapsedRealtime() - pausedElapsed
+        paused = false
+        Patterns.play(this, "go")
+        updateNotification()
+        onTick()
+    }
+
+    private fun stopSession() {
+        handler.removeCallbacks(tick)
+        running = false
+        paused = false
+        nextCueAtMs = -1
+        nextCuePattern = ""
+        releaseWakeLock()
+        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
+        else @Suppress("DEPRECATION") stopForeground(true)
+        stopSelf()
+    }
+
+    private fun onTick() {
+        if (!running || paused) return
+        val now = elapsedMs()
+
+        // Fire every cue that is due. Cues more than 3 s late (e.g. the
+        // device was asleep despite the wake lock) are skipped, not stacked.
+        var fired: String? = null
+        while (cueIndex < cues.size && cues[cueIndex].atMs <= now) {
+            if (now - cues[cueIndex].atMs < 3000) fired = cues[cueIndex].pattern
+            cueIndex++
+        }
+        if (overtimeEveryMs > 0 && now >= nextOvertimeAt) {
+            if (now - nextOvertimeAt < 3000 && fired == null) fired = "overtime"
+            while (nextOvertimeAt <= now) nextOvertimeAt += overtimeEveryMs
+        }
+        fired?.let { Patterns.play(this, it) }
+
+        // Publish the next upcoming cue for the UI.
+        if (cueIndex < cues.size) {
+            nextCueAtMs = cues[cueIndex].atMs
+            nextCuePattern = cues[cueIndex].pattern
+        } else if (overtimeEveryMs > 0) {
+            nextCueAtMs = nextOvertimeAt
+            nextCuePattern = "overtime"
+        } else {
+            nextCueAtMs = -1
+            nextCuePattern = ""
+        }
+
+        if (fired == "wrap" || (fired != null && cueIndex == 1)) updateNotification()
+
+        // Sleep until the next cue (capped so we stay responsive to clock drift).
+        val wait = if (nextCueAtMs >= 0) (nextCueAtMs - now).coerceIn(5, 1000) else 1000
+        handler.postDelayed(tick, wait)
+    }
+
+    // ---- Notification -------------------------------------------------------
+
+    private fun startInForeground() {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(CHANNEL_ID) == null) {
+            val channel = NotificationChannel(CHANNEL_ID, "Running session", NotificationManager.IMPORTANCE_LOW)
+            channel.description = "Shown while a Tactus session is running."
+            channel.setShowBadge(false)
+            channel.enableVibration(false)
+            channel.setSound(null, null)
+            manager.createNotificationChannel(channel)
+        }
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun updateNotification() {
+        if (!running) return
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify(NOTIFICATION_ID, buildNotification())
+    }
+
+    private fun buildNotification(): Notification {
+        val open = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID)
+        else @Suppress("DEPRECATION") Notification.Builder(this)
+
+        val elapsed = elapsedMs()
+        val wallNow = System.currentTimeMillis()
+        builder.setSmallIcon(R.drawable.ic_stat_tactus)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_STOPWATCH)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+
+        when {
+            paused -> builder.setContentTitle("Paused")
+                .setContentText("Open Tactus to resume.")
+                .setShowWhen(false)
+            elapsed < totalMs -> {
+                builder.setContentTitle("Time remaining")
+                    .setContentText("Cues will vibrate. Pocket your phone.")
+                    .setShowWhen(true)
+                    .setUsesChronometer(true)
+                    .setWhen(wallNow + (totalMs - elapsed))
+                if (Build.VERSION.SDK_INT >= 24) builder.setChronometerCountDown(true)
+            }
+            else -> {
+                builder.setContentTitle("Overtime")
+                    .setContentText("Time is up. Wrap up now.")
+                    .setShowWhen(true)
+                    .setUsesChronometer(true)
+                    .setWhen(wallNow - (elapsed - totalMs))
+                if (Build.VERSION.SDK_INT >= 24) builder.setChronometerCountDown(false)
+            }
+        }
+        return builder.build()
+    }
+
+    // ---- Wake lock ----------------------------------------------------------
+
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "tactus:session").apply {
+            setReferenceCounted(false)
+            acquire(4 * 60 * 60 * 1000L) // hard ceiling: 4 hours
+        }
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(tick)
+        running = false
+        releaseWakeLock()
+        super.onDestroy()
+    }
+}

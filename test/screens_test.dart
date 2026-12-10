@@ -1,0 +1,82 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tactus/engine.dart';
+import 'package:tactus/screens/onboarding.dart';
+import 'package:tactus/screens/library.dart';
+import 'package:tactus/screens/session.dart';
+import 'package:tactus/screens/setup.dart';
+import 'package:tactus/theme.dart';
+
+void main() {
+  int elapsed = 0;
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('tactus/engine'), (
+          call,
+        ) async {
+          if (call.method == 'state') {
+            return {
+              'running': true,
+              'paused': false,
+              'elapsedMs': elapsed,
+              'totalMs': 600000,
+              'nextCueAtMs': 480000,
+              'nextCuePattern': 'headsup',
+            };
+          }
+          return true;
+        });
+  });
+
+  Future<void> pump(WidgetTester t, Widget w) async {
+    t.view.physicalSize = const Size(360 * 3, 640 * 3); // small phone
+    t.view.devicePixelRatio = 3;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(theme: T.theme(), home: w));
+    await t.pump(const Duration(milliseconds: 300));
+  }
+
+  test('plan: warnings, checkpoints and clash removal', () {
+    const c = SessionConfig(minutes: 10, checkpoint: 5, warnings: {5, 1});
+    final ids = c.plan().map((p) => '${p.atMs ~/ 1000}:${p.cue.id}').toList();
+    // 5-min checkpoint collides with the 5-min-left warning and is dropped.
+    expect(ids, ['0:go', '300:headsup', '540:lastcall', '600:wrap']);
+    const h = SessionConfig(minutes: 20, checkpoint: -1, warnings: {30});
+    expect(h.plan().map((p) => p.cue.id), ['go', 'pulse', 'wrap']);
+  });
+
+  testWidgets('setup renders', (t) async {
+    await pump(t, const SetupScreen(initial: SessionConfig()));
+    expect(find.text('Tactus'), findsOneWidget);
+    await t.tap(find.text('30'));
+    await t.pump();
+    expect(find.text('Start 30 min'), findsOneWidget);
+  });
+
+  testWidgets('onboarding pages render', (t) async {
+    await pump(t, const OnboardingScreen());
+    for (var i = 0; i < 3; i++) {
+      await t.tap(find.byType(TextButton).last);
+      await t.pumpAndSettle();
+    }
+    expect(find.text('Get started'), findsOneWidget);
+  });
+
+  testWidgets('library renders', (t) async {
+    await pump(t, const LibraryScreen());
+    expect(find.text('Go'), findsOneWidget);
+  });
+
+  testWidgets('session renders count-in, running and overtime', (t) async {
+    for (final e in [-3000, 125000, 640000]) {
+      elapsed = e;
+      await pump(t, const SessionScreen(config: SessionConfig()));
+      await t.pump(const Duration(milliseconds: 250));
+    }
+    expect(find.text('OVERTIME'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+}

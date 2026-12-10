@@ -1,0 +1,79 @@
+# Tactus
+
+**Feel your time.** A haptic time-awareness app for presenters.
+
+Tactus taps out the milestones of a talk as distinct vibration patterns, so the
+phone can stay in a pocket or palm and the presenter's eyes stay on the room.
+
+## The name
+
+*Tactus* is Latin for **touch**. In Renaissance music it is also the word for the
+**beat a conductor gives with the hand**: a steady, felt pulse that keeps
+everyone in time without anyone reading a clock. That is the product: time
+you feel, delivered as a beat.
+
+## The tactile language
+
+Every cue differs in **rhythm**, not only in strength, so they can be told apart
+through fabric.
+
+| Cue | Feels like | Means |
+| --- | --- | --- |
+| Go | one crisp tap | The clock started (or resumed) |
+| Checkpoint | two quick taps | A checkpoint passed (halfway, or every N min) |
+| Heads-up | three firm beats | A warning: N minutes left |
+| Last call | one long, two short | One minute left |
+| Time's up | three long buzzes | Time is over |
+| Overtime | two long buzzes, repeating | Every 30 s while running over |
+
+Cues are sent with *alarm* vibration attributes, so they come through in
+silent mode and Do Not Disturb.
+
+## Using it
+
+1. **First run:** a four-step guide. Feel each cue, then run a 30-second demo
+   talk with the phone in your pocket.
+2. **Set up:** talk length, checkpoints, warnings, count-in and overtime nudges.
+   The plan preview shows every cue on a timeline before you start. Settings
+   are remembered.
+3. **Present:** press Start, pocket the phone during the count-in, lock the screen.
+   A lock-screen notification shows a live countdown. Ending a session needs a
+   press-and-hold, so a pocket brush can't stop it.
+
+## Architecture
+
+```
+lib/
+  main.dart              App entry, routes to onboarding or setup, re-attaches to a running session
+  theme.dart             Palette: black, white, one signal colour; no gradients or shadows
+  cues.dart              The cue vocabulary (names, meaning, rhythm) mirrored from Kotlin
+  engine.dart            SessionConfig + cue planner, and the MethodChannel to the native engine
+  screens/               onboarding, setup, session, cue library
+  widgets/common.dart    Pills, rhythm bars, cue timeline, hold-to-confirm
+android/app/src/main/kotlin/app/tactus/tactus/
+  CueService.kt          Foreground service: owns the clock, fires cues, holds a partial wake lock
+  Patterns.kt            Vibration waveforms (alarm usage)
+  MainActivity.kt        MethodChannel "tactus/engine"
+```
+
+The timer lives in a native **foreground service**, not in Dart. Android
+suspends Flutter's isolate when the screen is off, so a Dart timer would drift
+or stop in a pocket. The service uses `SystemClock.elapsedRealtime`, a partial
+wake lock and a chronometer notification. The Flutter UI polls it 5 times a
+second and can re-attach if the app is closed mid-talk.
+
+No third-party plugins apart from `shared_preferences`.
+
+## Build
+
+```bash
+flutter pub get
+flutter test
+flutter build apk --release
+# -> build/app/outputs/flutter-apk/app-release.apk
+```
+
+A prebuilt APK is in [`release/`](release/). It is signed with the debug key,
+so it is fine for sideloading but needs your own signing key before going to the Play Store.
+
+Requires Android 7.0+ (API 24). Built with Flutter 3.50.
