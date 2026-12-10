@@ -113,7 +113,7 @@ flutter build apk --release
 # -> build/app/outputs/flutter-apk/app-release.apk
 ```
 
-Download the APK from the [latest release](https://github.com/TMAn1An/Timer/releases/latest). A copy is also in [`release/`](release/) (`Tactus-1.1.0.apk`). It is signed with the debug key,
+Download the APK from the [latest release](https://github.com/TMAn1An/Timer/releases/latest). A copy is also in [`release/`](release/) (`Tactus-1.6.0.apk`). It is signed with the debug key,
 so it is fine for sideloading but needs your own signing key before going to the Play Store.
 
 Requires Android 7.0+ (API 24). Built with Flutter 3.50.
