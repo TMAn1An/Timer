@@ -81,7 +81,7 @@ class _SessionScreenState extends State<SessionScreen> {
 
     final String next;
     if (countIn) {
-      next = 'Pocket your phone. One tap means the clock has started.';
+      next = 'Pocket your phone now.';
     } else if (s.nextCueAtMs >= s.elapsedMs && s.nextCuePattern.isNotEmpty) {
       final cue = cueById(s.nextCuePattern);
       next = 'Next: ${cue.name} in ${clock(s.nextCueAtMs - s.elapsedMs)}';
@@ -114,15 +114,10 @@ class _SessionScreenState extends State<SessionScreen> {
                       Row(
                         children: [
                           Text(status, style: Type.head(over ? p.red : p.ink)),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              'You can lock the screen',
-                              textAlign: TextAlign.right,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Type.small(p.grey),
-                            ),
+                          const Spacer(),
+                          const InfoDot(
+                            'While you present',
+                            'You can lock the screen and put the phone away. The timer keeps running and every cue still vibrates. To stop, press and hold the end button.',
                           ),
                         ],
                       ),

@@ -151,10 +151,9 @@ class _Intro extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
     return _Page(
       title: 'Feel your time. Keep your eyes on the room.',
-      body: 'Tactus marks the milestones of your talk with vibrations. Your phone stays in your pocket or hand, and you never need to look at a clock.',
+      body: 'Your talk\u2019s milestones arrive as vibrations. One turn of this dial is one talk.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -162,11 +161,6 @@ class _Intro extends StatelessWidget {
             totalMs: _sample.totalMs,
             elapsedMs: 7 * 60000,
             cues: _sample.plan(),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'A 20-minute talk, 7 minutes in. Each mark on the rim is a cue you will feel. Red marks mean time is running short.',
-            style: Type.small(p.grey),
           ),
         ],
       ),
@@ -184,7 +178,7 @@ class _FeelPage extends StatelessWidget {
     final p = context.pal;
     return _Page(
       title: 'Learn the six cues.',
-      body: 'They differ in rhythm, not just strength, so you can tell them apart through fabric. Tap each one.',
+      body: 'Tap Feel on each one.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -193,13 +187,6 @@ class _FeelPage extends StatelessWidget {
             CueRow(c, felt: felt.contains(c.id), onFelt: () => onFelt(c.id)),
             const Divider(),
           ],
-          const SizedBox(height: 12),
-          Text(
-            felt.length == allCues.length
-                ? 'You have felt all six.'
-                : '${felt.length} of ${allCues.length} felt.',
-            style: Type.small(p.grey),
-          ),
         ],
       ),
     );
@@ -263,7 +250,7 @@ class _PocketTestState extends State<_PocketTest> {
     final elapsed = _active ? _s.elapsedMs : 0;
     return _Page(
       title: 'Try it in your pocket.',
-      body: 'A 30-second practice talk. Put the phone where it will be on stage and notice each cue as it arrives.',
+      body: 'A 30-second practice talk. Phone in pocket.',
       child: Column(
         children: [
           Center(
@@ -303,22 +290,20 @@ class _Tips extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     Widget tip(String t, String b) => Container(
-      padding: const EdgeInsets.symmetric(vertical: 16),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: p.rule)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Text(t, style: Type.head(p.ink)),
-          const SizedBox(height: 4),
-          Text(b, style: Type.body(p.grey)),
+          Expanded(child: Text(t, style: Type.head(p.ink))),
+          InfoDot(t, b),
         ],
       ),
     );
     return _Page(
       title: 'Before you present.',
-      body: 'Three things that make it work every time.',
+      body: 'Three things that make it reliable.',
       child: Column(
         children: [
           tip(
@@ -330,7 +315,7 @@ class _Tips extends StatelessWidget {
             'Cues are sent as alarm vibrations, so they come through when the phone is muted.',
           ),
           tip(
-            'Keep it against you',
+            'Keep the phone against you',
             'A front pocket or your hand works best. A loose jacket or a bag softens the cues.',
           ),
           Container(height: 1, color: p.rule),

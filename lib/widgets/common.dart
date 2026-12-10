@@ -16,22 +16,77 @@ class TopRule extends StatelessWidget {
       Container(height: 4, color: context.pal.ink);
 }
 
-/// A field heading with an optional note underneath.
-class FieldLabel extends StatelessWidget {
+/// Opens a short explanation in a bottom sheet. Keeps screens free of
+/// helper text while the detail stays one tap away.
+Future<void> showInfo(BuildContext context, String title, String body) {
+  final p = context.pal;
+  return showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: p.paper,
+    shape: const RoundedRectangleBorder(),
+    builder: (context) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(height: 4, color: p.ink),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Type.title(p.ink).copyWith(fontSize: 26)),
+                const SizedBox(height: 10),
+                Text(body, style: Type.body(p.ink)),
+                const SizedBox(height: 24),
+                BigButton('Done', onPressed: () => Navigator.of(context).pop()),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Small circled "i" that opens [showInfo].
+class InfoDot extends StatelessWidget {
   final String title;
-  final String? note;
-  const FieldLabel(this.title, {super.key, this.note});
+  final String body;
+  const InfoDot(this.title, this.body, {super.key});
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return IconButton(
+      tooltip: 'About $title',
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+      onPressed: () => showInfo(context, title, body),
+      icon: Icon(Icons.info_outline, size: 19, color: p.grey),
+    );
+  }
+}
+
+/// A field heading, with an optional info icon for its explanation.
+class FieldLabel extends StatelessWidget {
+  final String title;
+  final String? info;
+  final Widget? trailing;
+  const FieldLabel(this.title, {super.key, this.info, this.trailing});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return SizedBox(
+      height: 40,
+      child: Row(
         children: [
           Text(title, style: Type.head(p.ink)),
-          if (note != null) Text(note!, style: Type.small(p.grey)),
+          if (info != null) InfoDot(title, info!),
+          const Spacer(),
+          ?trailing,
         ],
       ),
     );
@@ -44,7 +99,11 @@ class Segments<V> extends StatelessWidget {
   final String Function(V) label;
   final bool Function(V) selected;
   final ValueChanged<V> onTap;
+
+  /// Values that are selected but have no effect (drawn struck through).
+  final bool Function(V)? dimmed;
   const Segments({
+    this.dimmed,
     super.key,
     required this.values,
     required this.label,
@@ -82,10 +141,17 @@ class Segments<V> extends StatelessWidget {
                     child: Text(
                       label(values[i]),
                       maxLines: 1,
-                      style: Type.small(
-                        selected(values[i]) ? p.onInk : p.ink,
-                        w: FontWeight.w600,
-                      ).copyWith(fontSize: 15),
+                      style:
+                          Type.small(
+                            selected(values[i]) ? p.onInk : p.ink,
+                            w: FontWeight.w600,
+                          ).copyWith(
+                            fontSize: 15,
+                            decoration: dimmed?.call(values[i]) == true
+                                ? TextDecoration.lineThrough
+                                : null,
+                            decorationThickness: 2,
+                          ),
                     ),
                   ),
                 ),
@@ -166,14 +232,13 @@ class CueRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(cue.name, style: Type.head(p.ink)),
-                  const SizedBox(height: 2),
-                  Text('${cue.feel} ${cue.meaning}', style: Type.small(p.grey)),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   Rhythm(cue),
                 ],
               ),
             ),
-            const SizedBox(width: 16),
+            InfoDot(cue.name, '${cue.feel} ${cue.meaning}'),
+            const SizedBox(width: 8),
             SizedBox(
               width: 84,
               height: 44,

@@ -61,7 +61,6 @@ class _SetupScreenState extends State<SetupScreen> {
   Widget build(BuildContext context) {
     final p = context.pal;
     final plan = c.plan();
-    final skipped = c.warnings.where((m) => m >= c.minutes).toList()..sort();
     const gap = SizedBox(height: 28);
 
     return Scaffold(
@@ -136,7 +135,7 @@ class _SetupScreenState extends State<SetupScreen> {
                   gap,
                   const FieldLabel(
                     'Checkpoints',
-                    note: 'Two quick taps at halfway, or every few minutes.',
+                    info: 'Two quick taps tell you a checkpoint has passed. Choose Half for a single cue at the midpoint, or a number for a cue every that many minutes. A checkpoint that lands within 20 seconds of a warning is left out so the two never blur.',
                   ),
                   Segments<int>(
                     values: SessionConfig.checkpointChoices,
@@ -151,30 +150,23 @@ class _SetupScreenState extends State<SetupScreen> {
                   gap,
                   const FieldLabel(
                     'Warnings',
-                    note: 'Minutes left. Pick any. One minute plays Last call.',
+                    info: 'Three firm beats when that many minutes are left. Pick as many as you like. The 1 minute warning plays Last call instead: one long buzz, then two short. A warning longer than the talk is crossed out and skipped.',
                   ),
                   Segments<int>(
                     values: SessionConfig.warningChoices,
                     label: (m) => '$m',
                     selected: (m) => c.warnings.contains(m),
+                    dimmed: (m) => m >= c.minutes,
                     onTap: (m) {
                       final w = {...c.warnings};
                       w.contains(m) ? w.remove(m) : w.add(m);
                       _set(c.copyWith(warnings: w));
                     },
                   ),
-                  if (skipped.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        'The ${skipped.join(' and ')} minute warning is longer than the talk, so it is skipped.',
-                        style: Type.small(p.red),
-                      ),
-                    ),
                   gap,
                   const FieldLabel(
                     'Count-in',
-                    note: 'Time to pocket your phone after you press Start.',
+                    info: 'A pause between pressing Start and the first tap, so you can put the phone away. The talk clock starts on that tap.',
                   ),
                   Segments<int>(
                     values: SessionConfig.countInChoices,
@@ -185,7 +177,7 @@ class _SetupScreenState extends State<SetupScreen> {
                   gap,
                   const FieldLabel(
                     'Overtime nudges',
-                    note: 'Buzz every 30 seconds once time is up.',
+                    info: 'After Time\u2019s up, two long buzzes repeat every 30 seconds until you end the session.',
                   ),
                   Segments<bool>(
                     values: const [false, true],

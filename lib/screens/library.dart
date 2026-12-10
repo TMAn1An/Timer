@@ -17,11 +17,6 @@ class LibraryScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           children: [
-            Text(
-              'Each cue has its own rhythm. Tap one to feel it. Cues come through in silent mode.',
-              style: Type.body(p.grey),
-            ),
-            const SizedBox(height: 12),
             Container(height: 4, color: p.ink),
             for (final c in allCues) ...[CueRow(c), const Divider()],
             const SizedBox(height: 28),
