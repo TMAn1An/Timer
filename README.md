@@ -14,15 +14,21 @@ you feel, delivered as a beat.
 
 ## Design
 
-Tactus is designed like a railway timetable and a station clock: white
-paper, black type, square corners and printed rules. **Signal red is used only
-for time pressure**: warnings, last call, time's up and overtime. Everything
-else is black. Figures are set in the wide cut of Archivo, so times read like
-departure boards.
+One committed colour, used in large flat fields:
 
-The live screen is a clock face where **one turn of the hand is the whole
-talk**. Every cue is a mark on the rim, and the elapsed part is shaded. Dark
-mode follows the system and keeps the same design.
+- **Cobalt** is the main colour. It fills the top of the setup screen behind
+  the talk length, and the whole live screen while you are on time.
+- **Red means time pressure.** The live screen turns red for the last minute
+  and overtime, and urgent cues are drawn in red throughout. It goes dark
+  grey when paused. You can read the state from across a stage.
+- Figures are set in the wide cut of Archivo, like a departure board.
+  Choices are solid tinted blocks, not outlines.
+- The live screen is a clock face where one turn of the hand is the whole
+  talk; every cue is a mark on the rim.
+- Screens carry no helper text. An info icon beside a setting or cue opens
+  its explanation in a bottom sheet.
+
+Dark mode follows the system.
 
 ## The tactile language
 

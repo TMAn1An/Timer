@@ -11,8 +11,14 @@ class Pal extends ThemeExtension<Pal> {
   final Color tint; // faint fill for the clock face / pressed states
   final Color red;
   final Color onInk; // text on a solid ink fill
+  final Color brand; // cobalt: the main colour field
+  final Color onBrand;
+  final Color dusk; // paused field
 
   const Pal({
+    required this.brand,
+    required this.onBrand,
+    required this.dusk,
     required this.paper,
     required this.ink,
     required this.grey,
@@ -24,22 +30,28 @@ class Pal extends ThemeExtension<Pal> {
 
   static const day = Pal(
     paper: Color(0xFFFFFFFF),
-    ink: Color(0xFF111111),
-    grey: Color(0xFF6B6B6B),
-    rule: Color(0xFFD4D4D4),
-    tint: Color(0xFFEDEDED),
-    red: Color(0xFFE4002B),
+    ink: Color(0xFF0C0D1A),
+    grey: Color(0xFF686C82),
+    rule: Color(0xFFE2E4EE),
+    tint: Color(0xFFEDEFFD),
+    red: Color(0xFFE8102E),
     onInk: Color(0xFFFFFFFF),
+    brand: Color(0xFF2536E8),
+    onBrand: Color(0xFFFFFFFF),
+    dusk: Color(0xFF2A2C3A),
   );
 
   static const night = Pal(
-    paper: Color(0xFF0E0E0E),
-    ink: Color(0xFFF2F2F2),
-    grey: Color(0xFF9A9A9A),
-    rule: Color(0xFF333333),
-    tint: Color(0xFF1A1A1A),
-    red: Color(0xFFFF2E4C),
-    onInk: Color(0xFF0E0E0E),
+    paper: Color(0xFF0B0C14),
+    ink: Color(0xFFF2F3FA),
+    grey: Color(0xFF8F94AB),
+    rule: Color(0xFF252838),
+    tint: Color(0xFF181B2E),
+    red: Color(0xFFF0213F),
+    onInk: Color(0xFF0B0C14),
+    brand: Color(0xFF3346F5),
+    onBrand: Color(0xFFFFFFFF),
+    dusk: Color(0xFF22242F),
   );
 
   @override
@@ -113,8 +125,8 @@ ThemeData buildTheme(Brightness b) {
     scaffoldBackgroundColor: p.paper,
     colorScheme: ColorScheme(
       brightness: b,
-      primary: p.ink,
-      onPrimary: p.onInk,
+      primary: p.brand,
+      onPrimary: p.onBrand,
       secondary: p.red,
       onSecondary: Colors.white,
       error: p.red,
@@ -140,6 +152,7 @@ ThemeData buildTheme(Brightness b) {
     snackBarTheme: SnackBarThemeData(
       backgroundColor: p.ink,
       contentTextStyle: Type.body(p.onInk),
+      insetPadding: const EdgeInsets.all(16),
       behavior: SnackBarBehavior.floating,
       shape: const RoundedRectangleBorder(),
     ),

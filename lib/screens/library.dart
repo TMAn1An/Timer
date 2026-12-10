@@ -17,12 +17,11 @@ class LibraryScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           children: [
-            Container(height: 4, color: p.ink),
             for (final c in allCues) ...[CueRow(c), const Divider()],
             const SizedBox(height: 28),
             BigButton(
               'Replay the introduction',
-              outlined: true,
+              soft: true,
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => const OnboardingScreen(replay: true),

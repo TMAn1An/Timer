@@ -67,8 +67,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   Expanded(
                     child: Container(
                       height: 4,
-                      margin: EdgeInsets.only(right: i < _count - 1 ? 3 : 0),
-                      color: i <= _page ? p.ink : p.rule,
+                      margin: EdgeInsets.only(right: i < _count - 1 ? 4 : 0),
+                      color: i <= _page ? p.brand : p.tint,
                     ),
                   ),
               ],
@@ -122,19 +122,44 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 class _Page extends StatelessWidget {
   final String title;
   final String body;
+  final Widget? hero;
   final Widget? child;
-  const _Page({required this.title, required this.body, this.child});
+  const _Page({required this.title, required this.body, this.hero, this.child});
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      padding: const EdgeInsets.only(bottom: 24),
       children: [
-        Text(title, style: Type.title(p.ink)),
-        const SizedBox(height: 12),
-        Text(body, style: Type.body(p.grey)),
-        if (child != null) ...[const SizedBox(height: 24), child!],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: Type.title(p.ink)),
+              const SizedBox(height: 10),
+              Text(body, style: Type.body(p.grey)),
+            ],
+          ),
+        ),
+        if (hero != null) ...[
+          const SizedBox(height: 24),
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 20),
+            padding: const EdgeInsets.all(28),
+            decoration: BoxDecoration(
+              color: p.brand,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: hero,
+          ),
+        ],
+        if (child != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+            child: child,
+          ),
       ],
     );
   }
@@ -154,15 +179,11 @@ class _Intro extends StatelessWidget {
     return _Page(
       title: 'Feel your time. Keep your eyes on the room.',
       body: 'Your talk\u2019s milestones arrive as vibrations. One turn of this dial is one talk.',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClockDial(
-            totalMs: _sample.totalMs,
-            elapsedMs: 7 * 60000,
-            cues: _sample.plan(),
-          ),
-        ],
+      hero: ClockDial(
+        totalMs: _sample.totalMs,
+        elapsedMs: 7 * 60000,
+        cues: _sample.plan(),
+        style: DialStyle.field(context.pal.brand),
       ),
     );
   }
@@ -175,14 +196,12 @@ class _FeelPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
     return _Page(
       title: 'Learn the six cues.',
       body: 'Tap Feel on each one.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(height: 4, color: p.ink),
           for (final c in allCues) ...[
             CueRow(c, felt: felt.contains(c.id), onFelt: () => onFelt(c.id)),
             const Divider(),
@@ -251,30 +270,30 @@ class _PocketTestState extends State<_PocketTest> {
     return _Page(
       title: 'Try it in your pocket.',
       body: 'A 30-second practice talk. Phone in pocket.',
+      hero: Center(
+        child: SizedBox(
+          width: 200,
+          child: ClockDial(
+            totalMs: _total,
+            elapsedMs: elapsed,
+            cues: _plan,
+            style: DialStyle.field(p.brand),
+            center: _active && elapsed < 0
+                ? Text(
+                    '${(-elapsed + 999) ~/ 1000}',
+                    style: Type.figure(56, Colors.white),
+                  )
+                : null,
+          ),
+        ),
+      ),
       child: Column(
         children: [
-          Center(
-            child: SizedBox(
-              width: 220,
-              child: ClockDial(
-                totalMs: _total,
-                elapsedMs: elapsed,
-                cues: _plan,
-                center: _active && elapsed < 0
-                    ? Text(
-                        '${(-elapsed + 999) ~/ 1000}',
-                        style: Type.figure(56, p.ink),
-                      )
-                    : null,
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
           CueSheet(cues: _plan, highlightUpToMs: _active ? elapsed : -1),
           const SizedBox(height: 20),
           BigButton(
             _active ? 'Stop the practice' : 'Start the practice talk',
-            outlined: true,
+            soft: _active,
             onPressed: _active ? _cancel : _run,
           ),
         ],
@@ -289,13 +308,17 @@ class _Tips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    Widget tip(String t, String b) => Container(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+    Widget tip(IconData icon, String t, String b) => Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(16, 8, 6, 8),
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: p.rule)),
+        color: p.tint,
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         children: [
+          Icon(icon, color: p.brand, size: 22),
+          const SizedBox(width: 14),
           Expanded(child: Text(t, style: Type.head(p.ink))),
           InfoDot(t, b),
         ],
@@ -307,22 +330,24 @@ class _Tips extends StatelessWidget {
       child: Column(
         children: [
           tip(
+            Icons.notifications_active_outlined,
             'Allow the notification',
             'It keeps the timer running while the screen is off, and puts a countdown on your lock screen.',
           ),
           tip(
+            Icons.volume_off_outlined,
             'Silent mode is fine',
             'Cues are sent as alarm vibrations, so they come through when the phone is muted.',
           ),
           tip(
+            Icons.back_hand_outlined,
             'Keep the phone against you',
             'A front pocket or your hand works best. A loose jacket or a bag softens the cues.',
           ),
-          Container(height: 1, color: p.rule),
-          const SizedBox(height: 20),
+          const SizedBox(height: 14),
           BigButton(
             'Allow notifications',
-            outlined: true,
+            soft: true,
             onPressed: Engine.requestNotifications,
           ),
         ],

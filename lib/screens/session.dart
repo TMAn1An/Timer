@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../cues.dart';
@@ -61,22 +62,29 @@ class _SessionScreenState extends State<SessionScreen> {
     final total = s.totalMs == 0 ? widget.config.totalMs : s.totalMs;
     final over = s.running && s.elapsedMs >= total;
     final countIn = s.elapsedMs < 0;
+    final lastMinute = !countIn && total - s.elapsedMs <= 60000;
+
+    // The whole screen is a colour field you can read from across a stage:
+    // cobalt while on time, red in the last minute and overtime, dusk when paused.
+    final Color field = s.paused
+        ? p.dusk
+        : (lastMinute || over)
+        ? p.red
+        : p.brand;
+    const white = Colors.white;
+    final soft = white.withValues(alpha: 0.72);
 
     final String status;
     final String big;
-    final Color bigColor;
     if (countIn) {
       status = 'Get ready';
       big = clock(total);
-      bigColor = p.grey;
     } else if (over) {
       status = 'Overtime';
       big = '+${clockFloor(s.elapsedMs - total)}';
-      bigColor = p.red;
     } else {
-      status = s.paused ? 'Paused' : 'Remaining';
+      status = s.paused ? 'Paused' : (lastMinute ? 'Last minute' : 'Remaining');
       big = clock(total - s.elapsedMs);
-      bigColor = s.paused ? p.grey : p.ink;
     }
 
     final String next;
@@ -100,99 +108,113 @@ class _SessionScreenState extends State<SessionScreen> {
           );
         }
       },
-      child: Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: [
-              Container(height: 4, color: over ? p.red : p.ink),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(status, style: Type.head(over ? p.red : p.ink)),
-                          const Spacer(),
-                          const InfoDot(
-                            'While you present',
-                            'You can lock the screen and put the phone away. The timer keeps running and every cue still vibrates. To stop, press and hold the end button.',
-                          ),
-                        ],
-                      ),
-                      Expanded(
-                        child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            child: ClockDial(
-                              totalMs: total,
-                              elapsedMs: s.elapsedMs,
-                              cues: plan,
-                              center: countIn
-                                  ? Text(
-                                      '${(-s.elapsedMs + 999) ~/ 1000}',
-                                      style: Type.figure(84, p.ink),
-                                    )
-                                  : null,
-                            ),
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light.copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: field,
+          systemNavigationBarIconBrightness: Brightness.light,
+        ),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 500),
+          color: field,
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            body: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(status, style: Type.head(white)),
+                        const Spacer(),
+                        InfoDot(
+                          'While you present',
+                          'You can lock the screen and put the phone away. The timer keeps running and every cue still vibrates. The screen turns red in the last minute. To stop, press and hold the end button.',
+                          color: soft,
+                        ),
+                      ],
+                    ),
+                    Expanded(
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: ClockDial(
+                            totalMs: total,
+                            elapsedMs: s.elapsedMs,
+                            cues: plan,
+                            style: DialStyle.field(field),
+                            center: countIn
+                                ? Text(
+                                    '${(-s.elapsedMs + 999) ~/ 1000}',
+                                    style: Type.figure(84, white),
+                                  )
+                                : null,
                           ),
                         ),
                       ),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          Flexible(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                big,
-                                style: Type.figure(80, bigColor),
-                              ),
+                    ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              big,
+                              style: Type.figure(84, countIn ? soft : white),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text('of ${clockFloor(total)}', style: Type.head(soft)),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Container(height: 1, color: white.withValues(alpha: 0.25)),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      height: 30,
+                      child: Text(
+                        next,
+                        style: Type.body(white).copyWith(
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: Type.tabular,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        if (!countIn && !over) ...[
+                          Expanded(
+                            child: BigButton(
+                              s.paused ? 'Resume' : 'Pause',
+                              background: white,
+                              foreground: field,
+                              onPressed: () =>
+                                  s.paused ? Engine.resume() : Engine.pause(),
                             ),
                           ),
                           const SizedBox(width: 12),
-                          Text(
-                            'of ${clockFloor(total)}',
-                            style: Type.head(p.grey),
-                          ),
                         ],
-                      ),
-                      const SizedBox(height: 10),
-                      Container(height: 1, color: p.rule),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        height: 44,
-                        child: Text(next, style: Type.body(p.ink)),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          if (!countIn && !over) ...[
-                            Expanded(
-                              child: BigButton(
-                                s.paused ? 'Resume' : 'Pause',
-                                outlined: !s.paused,
-                                onPressed: () =>
-                                    s.paused ? Engine.resume() : Engine.pause(),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                          ],
-                          Expanded(
-                            child: HoldToConfirm(
-                              countIn ? 'Hold to cancel' : 'Hold to end',
-                              onConfirmed: _stop,
-                            ),
+                        Expanded(
+                          child: HoldToConfirm(
+                            countIn ? 'Hold to cancel' : 'Hold to end',
+                            onConfirmed: _stop,
+                            line: white,
+                            fill: white,
+                            fillText: field,
                           ),
-                        ],
-                      ),
-                    ],
-                  ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),

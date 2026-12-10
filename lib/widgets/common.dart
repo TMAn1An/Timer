@@ -7,43 +7,43 @@ import '../cues.dart';
 import '../engine.dart';
 import '../theme.dart';
 
-/// Heavy rule across the top of a screen, as on a printed timetable.
-class TopRule extends StatelessWidget {
-  const TopRule({super.key});
+const _radius = BorderRadius.all(Radius.circular(12));
 
-  @override
-  Widget build(BuildContext context) =>
-      Container(height: 4, color: context.pal.ink);
-}
-
-/// Opens a short explanation in a bottom sheet. Keeps screens free of
-/// helper text while the detail stays one tap away.
+/// Opens a short explanation in a bottom sheet, so screens stay free of
+/// helper text while the detail is one tap away.
 Future<void> showInfo(BuildContext context, String title, String body) {
   final p = context.pal;
   return showModalBottomSheet<void>(
     context: context,
     backgroundColor: p.paper,
-    shape: const RoundedRectangleBorder(),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
     builder: (context) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(height: 4, color: p.ink),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: Type.title(p.ink).copyWith(fontSize: 26)),
-                const SizedBox(height: 10),
-                Text(body, style: Type.body(p.ink)),
-                const SizedBox(height: 24),
-                BigButton('Done', onPressed: () => Navigator.of(context).pop()),
-              ],
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: p.rule,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
             ),
-          ),
-        ],
+            const SizedBox(height: 20),
+            Text(title, style: Type.title(p.ink).copyWith(fontSize: 26)),
+            const SizedBox(height: 10),
+            Text(body, style: Type.body(p.ink)),
+            const SizedBox(height: 24),
+            BigButton('Done', onPressed: () => Navigator.of(context).pop()),
+          ],
+        ),
       ),
     ),
   );
@@ -53,18 +53,22 @@ Future<void> showInfo(BuildContext context, String title, String body) {
 class InfoDot extends StatelessWidget {
   final String title;
   final String body;
-  const InfoDot(this.title, this.body, {super.key});
+  final Color? color;
+  const InfoDot(this.title, this.body, {super.key, this.color});
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
     return IconButton(
       tooltip: 'About $title',
       visualDensity: VisualDensity.compact,
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
       onPressed: () => showInfo(context, title, body),
-      icon: Icon(Icons.info_outline, size: 19, color: p.grey),
+      icon: Icon(
+        Icons.info_outline,
+        size: 19,
+        color: color ?? context.pal.grey,
+      ),
     );
   }
 }
@@ -93,7 +97,8 @@ class FieldLabel extends StatelessWidget {
   }
 }
 
-/// Joined row of square cells. Works for single and multiple choice.
+/// Row of solid blocks for single or multiple choice.
+/// [onField] draws it for use on top of the cobalt colour field.
 class Segments<V> extends StatelessWidget {
   final List<V> values;
   final String Function(V) label;
@@ -102,69 +107,74 @@ class Segments<V> extends StatelessWidget {
 
   /// Values that are selected but have no effect (drawn struck through).
   final bool Function(V)? dimmed;
+  final bool onField;
   const Segments({
-    this.dimmed,
     super.key,
     required this.values,
     required this.label,
     required this.selected,
     required this.onTap,
+    this.dimmed,
+    this.onField = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    return Container(
-      height: 48,
-      decoration: BoxDecoration(border: Border.all(color: p.ink, width: 1.5)),
-      child: Row(
-        children: [
-          for (var i = 0; i < values.length; i++)
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: selected(values[i]),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    onTap(values[i]);
-                  },
-                  child: Container(
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: selected(values[i]) ? p.ink : p.paper,
-                      border: i == 0
-                          ? null
-                          : Border(left: BorderSide(color: p.ink, width: 1.5)),
-                    ),
-                    child: Text(
-                      label(values[i]),
-                      maxLines: 1,
-                      style:
-                          Type.small(
-                            selected(values[i]) ? p.onInk : p.ink,
-                            w: FontWeight.w600,
-                          ).copyWith(
-                            fontSize: 15,
-                            decoration: dimmed?.call(values[i]) == true
-                                ? TextDecoration.lineThrough
-                                : null,
-                            decorationThickness: 2,
-                          ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+    return Row(
+      children: [
+        for (var i = 0; i < values.length; i++) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(child: _cell(p, values[i])),
         ],
+      ],
+    );
+  }
+
+  Widget _cell(Pal p, V v) {
+    final on = selected(v);
+    final Color bg, fg;
+    if (onField) {
+      bg = on ? p.onBrand : p.onBrand.withValues(alpha: 0.14);
+      fg = on ? p.brand : p.onBrand;
+    } else {
+      bg = on ? p.brand : p.tint;
+      fg = on ? p.onBrand : p.ink;
+    }
+    return Semantics(
+      button: true,
+      selected: on,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap(v);
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          height: 50,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: bg, borderRadius: _radius),
+          child: Text(
+            label(v),
+            maxLines: 1,
+            style: Type.small(fg, w: FontWeight.w700).copyWith(
+              fontSize: 15,
+              decoration: dimmed?.call(v) == true
+                  ? TextDecoration.lineThrough
+                  : null,
+              decorationColor: fg,
+              decorationThickness: 2,
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
 /// A vibration rhythm drawn as bars, like a line of notation.
-/// All cues share one scale so their lengths compare honestly.
+/// Cobalt for information, red for time pressure. All cues share one scale.
 class Rhythm extends StatelessWidget {
   final CueInfo cue;
   final Color? color;
@@ -183,7 +193,7 @@ class Rhythm extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final c = color ?? (cue.urgent ? p.red : p.ink);
+    final c = color ?? (cue.urgent ? p.red : p.brand);
     final msPerPx = longestMs / width;
     final s = cue.segments;
     return SizedBox(
@@ -198,7 +208,10 @@ class Rhythm extends StatelessWidget {
               Container(
                 width: math.max(4, s[i] / msPerPx),
                 height: height * (cue.strength < 1 ? 0.5 : 1),
-                color: c,
+                decoration: BoxDecoration(
+                  color: c,
+                  borderRadius: BorderRadius.circular(height / 2),
+                ),
               ),
         ],
       ),
@@ -206,7 +219,7 @@ class Rhythm extends StatelessWidget {
   }
 }
 
-/// One cue in the library: name, how it feels, and a Feel button.
+/// One cue in the library: name, rhythm, info and a Feel button.
 class CueRow extends StatelessWidget {
   final CueInfo cue;
   final bool felt;
@@ -224,7 +237,7 @@ class CueRow extends StatelessWidget {
     return InkWell(
       onTap: feel,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
+        padding: const EdgeInsets.symmetric(vertical: 14),
         child: Row(
           children: [
             Expanded(
@@ -238,22 +251,24 @@ class CueRow extends StatelessWidget {
               ),
             ),
             InfoDot(cue.name, '${cue.feel} ${cue.meaning}'),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 84,
-              height: 44,
-              child: OutlinedButton(
-                onPressed: feel,
-                style: OutlinedButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  backgroundColor: felt ? p.ink : p.paper,
-                  foregroundColor: felt ? p.onInk : p.ink,
-                  side: BorderSide(color: p.ink, width: 1.5),
-                  shape: const RoundedRectangleBorder(),
+            const SizedBox(width: 6),
+            GestureDetector(
+              onTap: feel,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                width: 84,
+                height: 46,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: felt ? p.brand : p.tint,
+                  borderRadius: _radius,
                 ),
                 child: Text(
                   felt ? 'Again' : 'Feel',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  style: Type.small(
+                    felt ? p.onBrand : p.brand,
+                    w: FontWeight.w700,
+                  ).copyWith(fontSize: 15),
                 ),
               ),
             ),
@@ -276,54 +291,96 @@ class CueSheet extends StatelessWidget {
     return Column(
       children: [
         for (final c in cues)
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: p.rule)),
-            ),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 96,
-                  child: Text(
-                    clockFloor(c.atMs),
-                    style: Type.figure(
-                      22,
-                      highlightUpToMs >= c.atMs
-                          ? p.grey
-                          : (c.cue.urgent ? p.red : p.ink),
+          Builder(
+            builder: (context) {
+              final done = highlightUpToMs >= c.atMs;
+              return Container(
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: p.rule)),
+                ),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 96,
+                      child: Text(
+                        clockFloor(c.atMs),
+                        style: Type.figure(
+                          22,
+                          done ? p.grey : (c.cue.urgent ? p.red : p.brand),
+                        ),
+                      ),
                     ),
-                  ),
+                    Expanded(
+                      child: Text(
+                        c.cue.name,
+                        style: Type.body(done ? p.grey : p.ink)
+                            .copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    Rhythm(
+                      c.cue,
+                      width: 84,
+                      height: 7,
+                      color: done ? p.rule : null,
+                    ),
+                  ],
                 ),
-                Expanded(
-                  child: Text(
-                    c.cue.name,
-                    style: Type.body(highlightUpToMs >= c.atMs ? p.grey : p.ink)
-                        .copyWith(fontWeight: FontWeight.w600),
-                  ),
-                ),
-                Rhythm(c.cue, width: 84, height: 7),
-              ],
-            ),
+              );
+            },
           ),
-        Container(height: 1, color: p.rule),
       ],
     );
   }
 }
 
+/// Colours for [ClockDial], on paper or on a colour field.
+class DialStyle {
+  final Color rim, sector, tick, mark, urgent, hand, hole;
+  const DialStyle({
+    required this.rim,
+    required this.sector,
+    required this.tick,
+    required this.mark,
+    required this.urgent,
+    required this.hand,
+    required this.hole,
+  });
+
+  factory DialStyle.paper(Pal p) => DialStyle(
+    rim: p.ink,
+    sector: p.tint,
+    tick: p.grey,
+    mark: p.brand,
+    urgent: p.red,
+    hand: p.red,
+    hole: p.paper,
+  );
+
+  factory DialStyle.field(Color field) => DialStyle(
+    rim: Colors.white,
+    sector: Colors.white.withValues(alpha: 0.16),
+    tick: Colors.white.withValues(alpha: 0.55),
+    mark: Colors.white,
+    urgent: Colors.white,
+    hand: Colors.white,
+    hole: field,
+  );
+}
+
 /// The talk drawn as a clock face. One turn of the hand is the whole talk.
-/// Cue marks sit on the rim; elapsed time is shaded; the hand is red.
 class ClockDial extends StatelessWidget {
   final int totalMs;
   final int elapsedMs;
   final List<PlannedCue> cues;
+  final DialStyle? style;
   final Widget? center;
   const ClockDial({
     super.key,
     required this.totalMs,
     required this.elapsedMs,
     required this.cues,
+    this.style,
     this.center,
   });
 
@@ -332,7 +389,12 @@ class ClockDial extends StatelessWidget {
     return AspectRatio(
       aspectRatio: 1,
       child: CustomPaint(
-        painter: _DialPainter(totalMs, elapsedMs, cues, context.pal),
+        painter: _DialPainter(
+          totalMs,
+          elapsedMs,
+          cues,
+          style ?? DialStyle.paper(context.pal),
+        ),
         child: center == null ? null : Center(child: center),
       ),
     );
@@ -343,8 +405,8 @@ class _DialPainter extends CustomPainter {
   final int total;
   final int elapsed;
   final List<PlannedCue> cues;
-  final Pal p;
-  _DialPainter(this.total, this.elapsed, this.cues, this.p);
+  final DialStyle s;
+  _DialPainter(this.total, this.elapsed, this.cues, this.s);
 
   double _angle(int ms) => -math.pi / 2 + 2 * math.pi * (ms / total);
 
@@ -352,105 +414,107 @@ class _DialPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero);
     final r = size.shortestSide / 2 - 3;
-    final over = elapsed >= total;
     Offset at(double a, double rad) =>
         c + Offset(math.cos(a) * rad, math.sin(a) * rad);
 
-    // Elapsed sector.
     if (elapsed > 0) {
-      final frac = (elapsed / total).clamp(0.0, 1.0);
       canvas.drawArc(
         Rect.fromCircle(center: c, radius: r),
         -math.pi / 2,
-        2 * math.pi * frac,
+        2 * math.pi * (elapsed / total).clamp(0.0, 1.0),
         true,
-        Paint()..color = p.tint,
+        Paint()..color = s.sector,
       );
     }
 
-    // Rim.
     canvas.drawCircle(
       c,
       r,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3
-        ..color = over ? p.red : p.ink,
+        ..color = s.rim,
     );
 
-    // Minute ticks.
     final minutes = total ~/ 60000;
     final step = minutes <= 30 ? 1 : (minutes <= 90 ? 5 : 10);
-    final tick = Paint()
-      ..strokeWidth = 1.5
-      ..color = p.grey;
     for (var m = 0; m < minutes; m += step) {
       final a = _angle(m * 60000);
       final major = step == 1 && m % 5 == 0;
       canvas.drawLine(
         at(a, r - (major ? 14 : 9)),
         at(a, r - 3),
-        tick..strokeWidth = major ? 2.5 : 1.5,
+        Paint()
+          ..strokeWidth = major ? 2.5 : 1.5
+          ..color = s.tick,
       );
     }
 
-    // Cue marks, drawn inside the minute ticks.
     for (final q in cues) {
       final a = _angle(q.atMs);
       final pulse = q.cue.id == 'pulse';
       canvas.drawLine(
-        at(a, r - (pulse ? 34 : 44)),
+        at(a, r - (pulse ? 34 : (q.cue.urgent ? 48 : 42))),
         at(a, r - 18),
         Paint()
           ..strokeWidth = pulse ? 4 : 7
-          ..color = q.cue.urgent ? p.red : p.ink,
+          ..strokeCap = StrokeCap.round
+          ..color = q.cue.urgent ? s.urgent : s.mark,
       );
     }
 
-    // Hand (hidden during the count-in, when a number sits in the middle).
-    if (elapsed < 0) return;
+    if (elapsed < 0) return; // count-in: a number sits in the middle
     final a = _angle(elapsed.clamp(0, total));
-    final hand = Paint()
-      ..strokeWidth = 4
-      ..strokeCap = StrokeCap.square
-      ..color = p.red;
-    canvas.drawLine(at(a + math.pi, r * 0.14), at(a, r - 8), hand);
-    canvas.drawCircle(c, 8, Paint()..color = p.red);
-    canvas.drawCircle(c, 2.5, Paint()..color = p.paper);
+    canvas.drawLine(
+      at(a + math.pi, r * 0.14),
+      at(a, r - 8),
+      Paint()
+        ..strokeWidth = 4
+        ..strokeCap = StrokeCap.round
+        ..color = s.hand,
+    );
+    canvas.drawCircle(c, 8, Paint()..color = s.hand);
+    canvas.drawCircle(c, 2.5, Paint()..color = s.hole);
   }
 
   @override
   bool shouldRepaint(_DialPainter o) =>
-      o.elapsed != elapsed || o.total != total || o.p != p || o.cues != cues;
+      o.elapsed != elapsed || o.total != total || o.cues != cues;
 }
 
-/// Full-width rectangular button. Solid ink by default.
+/// Full-width button. Solid cobalt by default; [soft] is a tinted block.
+/// [background]/[foreground] override both, e.g. on a colour field.
 class BigButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
-  final bool outlined;
+  final bool soft;
+  final Color? background;
+  final Color? foreground;
   const BigButton(
     this.label, {
     super.key,
     this.onPressed,
-    this.outlined = false,
+    this.soft = false,
+    this.background,
+    this.foreground,
   });
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
+    final bg = background ?? (soft ? p.tint : p.brand);
+    final fg = foreground ?? (soft ? p.brand : p.onBrand);
     return SizedBox(
       height: 58,
       width: double.infinity,
       child: TextButton(
         onPressed: onPressed,
         style: TextButton.styleFrom(
-          backgroundColor: outlined ? p.paper : p.ink,
-          foregroundColor: outlined ? p.ink : p.onInk,
-          shape: RoundedRectangleBorder(
-            side: outlined
-                ? BorderSide(color: p.ink, width: 1.5)
-                : BorderSide.none,
+          backgroundColor: bg,
+          foregroundColor: fg,
+          overlayColor: fg,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(14)),
           ),
           textStyle: const TextStyle(
             fontFamily: 'Archivo',
@@ -468,7 +532,17 @@ class BigButton extends StatelessWidget {
 class HoldToConfirm extends StatefulWidget {
   final String label;
   final VoidCallback onConfirmed;
-  const HoldToConfirm(this.label, {super.key, required this.onConfirmed});
+  final Color line;
+  final Color fill;
+  final Color fillText;
+  const HoldToConfirm(
+    this.label, {
+    super.key,
+    required this.onConfirmed,
+    required this.line,
+    required this.fill,
+    required this.fillText,
+  });
 
   @override
   State<HoldToConfirm> createState() => _HoldToConfirmState();
@@ -496,7 +570,6 @@ class _HoldToConfirmState extends State<HoldToConfirm>
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
     return GestureDetector(
       onTapDown: (_) => _c.forward(),
       onTapUp: (_) => _c.reverse(),
@@ -506,20 +579,23 @@ class _HoldToConfirmState extends State<HoldToConfirm>
         builder: (context, _) => Container(
           height: 58,
           decoration: BoxDecoration(
-            border: Border.all(color: p.ink, width: 1.5),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: widget.line, width: 2),
           ),
+          clipBehavior: Clip.antiAlias,
           child: Stack(
             children: [
               FractionallySizedBox(
                 widthFactor: _c.value,
-                child: Container(color: p.red),
+                child: Container(color: widget.fill),
               ),
               Center(
                 child: Text(
                   _c.value > 0 ? 'Keep holding' : widget.label,
                   maxLines: 1,
-                  style: Type.body(_c.value > 0.5 ? Colors.white : p.ink)
-                      .copyWith(fontWeight: FontWeight.w700, fontSize: 17),
+                  style: Type.body(
+                    _c.value > 0.5 ? widget.fillText : widget.line,
+                  ).copyWith(fontWeight: FontWeight.w700, fontSize: 17),
                 ),
               ),
             ],

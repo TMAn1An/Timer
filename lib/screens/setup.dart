@@ -61,157 +61,184 @@ class _SetupScreenState extends State<SetupScreen> {
   Widget build(BuildContext context) {
     final p = context.pal;
     final plan = c.plan();
-    const gap = SizedBox(height: 28);
+    const gap = SizedBox(height: 22);
+    final white70 = p.onBrand.withValues(alpha: 0.72);
 
     return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            const TopRule(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 8, 0),
-              child: Row(
-                children: [
-                  Text(
-                    'Tactus',
-                    style: Type.figure(22, p.ink).copyWith(letterSpacing: 0),
-                  ),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const LibraryScreen()),
-                    ),
-                    style: TextButton.styleFrom(foregroundColor: p.ink),
-                    child: const Text(
-                      'Cue library',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        decoration: TextDecoration.underline,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-                children: [
-                  const FieldLabel('Talk length'),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+      body: Column(
+        children: [
+          AnnotatedRegion<SystemUiOverlayStyle>(
+            value: SystemUiOverlayStyle.light.copyWith(statusBarColor: p.brand),
+            child: Container(
+              color: p.brand,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 6, 20, 22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.bottomLeft,
-                          child: Text(
-                            '${c.minutes}',
-                            style: Type.figure(96, p.ink),
+                      Row(
+                        children: [
+                          Text(
+                            'Tactus',
+                            style: Type.figure(
+                              22,
+                              p.onBrand,
+                            ).copyWith(letterSpacing: 0),
                           ),
-                        ),
+                          const Spacer(),
+                          TextButton(
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const LibraryScreen(),
+                              ),
+                            ),
+                            style: TextButton.styleFrom(
+                              foregroundColor: p.onBrand,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 0,
+                              ),
+                            ),
+                            child: const Text(
+                              'Cue library',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                decoration: TextDecoration.underline,
+                                decorationColor: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text('min', style: Type.head(p.grey)),
+                      const SizedBox(height: 18),
+                      Text('Talk length', style: Type.head(white70)),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.bottomLeft,
+                              child: Text(
+                                '${c.minutes}',
+                                style: Type.figure(112, p.onBrand),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Text('min', style: Type.head(white70)),
+                          ),
+                          const Spacer(),
+                          const SizedBox(width: 12),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: _Stepper(
+                              onStep: _step,
+                              onHold: _startRepeat,
+                              onRelease: _stopRepeat,
+                            ),
+                          ),
+                        ],
                       ),
-                      const Spacer(),
-                      const SizedBox(width: 12),
-                      _Stepper(
-                        onStep: _step,
-                        onHold: _startRepeat,
-                        onRelease: _stopRepeat,
+                      const SizedBox(height: 18),
+                      Segments<int>(
+                        onField: true,
+                        values: quick,
+                        label: (q) => '$q',
+                        selected: (q) => c.minutes == q,
+                        onTap: (q) => _set(c.copyWith(minutes: q)),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  Segments<int>(
-                    values: quick,
-                    label: (q) => '$q',
-                    selected: (q) => c.minutes == q,
-                    onTap: (q) => _set(c.copyWith(minutes: q)),
-                  ),
-                  gap,
-                  const FieldLabel(
-                    'Checkpoints',
-                    info: 'Two quick taps tell you a checkpoint has passed. Choose Half for a single cue at the midpoint, or a number for a cue every that many minutes. A checkpoint that lands within 20 seconds of a warning is left out so the two never blur.',
-                  ),
-                  Segments<int>(
-                    values: SessionConfig.checkpointChoices,
-                    label: (v) => switch (v) {
-                      0 => 'Off',
-                      -1 => 'Half',
-                      _ => '$v',
-                    },
-                    selected: (v) => c.checkpoint == v,
-                    onTap: (v) => _set(c.copyWith(checkpoint: v)),
-                  ),
-                  gap,
-                  const FieldLabel(
-                    'Warnings',
-                    info: 'Three firm beats when that many minutes are left. Pick as many as you like. The 1 minute warning plays Last call instead: one long buzz, then two short. A warning longer than the talk is crossed out and skipped.',
-                  ),
-                  Segments<int>(
-                    values: SessionConfig.warningChoices,
-                    label: (m) => '$m',
-                    selected: (m) => c.warnings.contains(m),
-                    dimmed: (m) => m >= c.minutes,
-                    onTap: (m) {
-                      final w = {...c.warnings};
-                      w.contains(m) ? w.remove(m) : w.add(m);
-                      _set(c.copyWith(warnings: w));
-                    },
-                  ),
-                  gap,
-                  const FieldLabel(
-                    'Count-in',
-                    info: 'A pause between pressing Start and the first tap, so you can put the phone away. The talk clock starts on that tap.',
-                  ),
-                  Segments<int>(
-                    values: SessionConfig.countInChoices,
-                    label: (s) => s == 0 ? 'None' : '$s sec',
-                    selected: (s) => c.countIn == s,
-                    onTap: (s) => _set(c.copyWith(countIn: s)),
-                  ),
-                  gap,
-                  const FieldLabel(
-                    'Overtime nudges',
-                    info: 'After Time\u2019s up, two long buzzes repeat every 30 seconds until you end the session.',
-                  ),
-                  Segments<bool>(
-                    values: const [false, true],
-                    label: (v) => v ? 'On' : 'Off',
-                    selected: (v) => c.overtime == v,
-                    onTap: (v) => _set(c.copyWith(overtime: v)),
-                  ),
-                  const SizedBox(height: 40),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text('Cue sheet', style: Type.title(p.ink)),
-                      const Spacer(),
-                      Text('${plan.length} cues', style: Type.small(p.grey)),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  CueSheet(cues: plan),
-                ],
+                ),
               ),
             ),
-            Container(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: p.rule)),
-              ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+              children: [
+                const FieldLabel(
+                  'Checkpoints',
+                  info: 'Two quick taps tell you a checkpoint has passed. Choose Half for a single cue at the midpoint, or a number for a cue every that many minutes. A checkpoint that lands within 20 seconds of a warning is left out so the two never blur.',
+                ),
+                Segments<int>(
+                  values: SessionConfig.checkpointChoices,
+                  label: (v) => switch (v) {
+                    0 => 'Off',
+                    -1 => 'Half',
+                    _ => '$v',
+                  },
+                  selected: (v) => c.checkpoint == v,
+                  onTap: (v) => _set(c.copyWith(checkpoint: v)),
+                ),
+                gap,
+                const FieldLabel(
+                  'Warnings',
+                  info: 'Three firm beats when that many minutes are left. Pick as many as you like. The 1 minute warning plays Last call instead: one long buzz, then two short. A warning longer than the talk is crossed out and skipped.',
+                ),
+                Segments<int>(
+                  values: SessionConfig.warningChoices,
+                  label: (m) => '$m',
+                  selected: (m) => c.warnings.contains(m),
+                  dimmed: (m) => m >= c.minutes,
+                  onTap: (m) {
+                    final w = {...c.warnings};
+                    w.contains(m) ? w.remove(m) : w.add(m);
+                    _set(c.copyWith(warnings: w));
+                  },
+                ),
+                gap,
+                const FieldLabel(
+                  'Count-in',
+                  info: 'A pause between pressing Start and the first tap, so you can put the phone away. The talk clock starts on that tap.',
+                ),
+                Segments<int>(
+                  values: SessionConfig.countInChoices,
+                  label: (s) => s == 0 ? 'None' : '$s sec',
+                  selected: (s) => c.countIn == s,
+                  onTap: (s) => _set(c.copyWith(countIn: s)),
+                ),
+                gap,
+                const FieldLabel(
+                  'Overtime nudges',
+                  info: 'After Time\u2019s up, two long buzzes repeat every 30 seconds until you end the session.',
+                ),
+                Segments<bool>(
+                  values: const [false, true],
+                  label: (v) => v ? 'On' : 'Off',
+                  selected: (v) => c.overtime == v,
+                  onTap: (v) => _set(c.copyWith(overtime: v)),
+                ),
+                const SizedBox(height: 36),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text('Cue sheet', style: Type.title(p.ink)),
+                    const Spacer(),
+                    Text('${plan.length} cues', style: Type.small(p.grey)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                CueSheet(cues: plan),
+              ],
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
               child: BigButton(
                 'Start ${c.minutes}-minute talk',
                 onPressed: _start,
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -230,7 +257,7 @@ class _Stepper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    Widget cell(int d, IconData icon, {bool left = false}) => Semantics(
+    Widget cell(int d, IconData icon) => Semantics(
       button: true,
       label: d < 0 ? 'One minute less' : 'One minute more',
       child: GestureDetector(
@@ -239,23 +266,23 @@ class _Stepper extends StatelessWidget {
         onLongPressEnd: (_) => onRelease(),
         onLongPressCancel: onRelease,
         child: Container(
-          width: 56,
-          height: 56,
+          width: 54,
+          height: 54,
           decoration: BoxDecoration(
-            border: left
-                ? null
-                : Border(left: BorderSide(color: p.ink, width: 1.5)),
+            color: p.onBrand,
+            borderRadius: BorderRadius.circular(14),
           ),
-          child: Icon(icon, color: p.ink, size: 26),
+          child: Icon(icon, color: p.brand, size: 26),
         ),
       ),
     );
-    return Container(
-      decoration: BoxDecoration(border: Border.all(color: p.ink, width: 1.5)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [cell(-1, Icons.remove, left: true), cell(1, Icons.add)],
-      ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        cell(-1, Icons.remove),
+        const SizedBox(width: 8),
+        cell(1, Icons.add),
+      ],
     );
   }
 }
