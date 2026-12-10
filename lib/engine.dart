@@ -16,16 +16,26 @@ class PlannedCue {
 class Section {
   final String name;
   final int minutes;
-  const Section(this.name, this.minutes);
 
-  Section copyWith({String? name, int? minutes}) =>
-      Section(name ?? this.name, minutes ?? this.minutes);
+  /// Vibration felt when this section starts (see [sectionCues]).
+  final String cue;
+  const Section(this.name, this.minutes, {this.cue = 'section'});
 
-  Map<String, Object> toJson() => {'name': name, 'minutes': minutes};
+  Section copyWith({String? name, int? minutes, String? cue}) =>
+      Section(name ?? this.name, minutes ?? this.minutes, cue: cue ?? this.cue);
+
+  Map<String, Object> toJson() => {
+    'name': name,
+    'minutes': minutes,
+    'cue': cue,
+  };
 
   static Section fromJson(Map<String, dynamic> j) => Section(
     j['name'] as String? ?? 'Section',
     (j['minutes'] as num?)?.toInt() ?? 1,
+    cue: isSectionCue(j['cue'] as String? ?? '')
+        ? j['cue'] as String
+        : 'section',
   );
 }
 
@@ -127,9 +137,13 @@ class SessionConfig {
     fixed.add(PlannedCue(total, cueWrap));
 
     final out = [...fixed];
-    for (final t in sectionStarts.skip(1)) {
+    final starts = sectionStarts;
+    for (var i = 1; i < starts.length; i++) {
+      final t = starts[i];
+      final cue = cueById(sections[i].cue);
+      if (cue.id == 'silent') continue;
       final clash = fixed.any((c) => (c.atMs - t).abs() < 10000);
-      if (!clash) out.add(PlannedCue(t, cueSection));
+      if (!clash) out.add(PlannedCue(t, cue));
     }
 
     final checkpoints = <int>[];

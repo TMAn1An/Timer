@@ -33,6 +33,13 @@ object Patterns {
         "lastcall" to p(0, 650, 200, 110, 140, 110),
         // Section: short, short, long. Move to the next section.
         "section" to p(0, 80, 130, 80, 130, 420),
+        // Alternative section cues, chosen per section.
+        // Heartbeat: lub-dub, lub-dub.
+        "heartbeat" to p(0, 70, 90, 150, 380, 70, 90, 150),
+        // Ladder: four quick taps.
+        "ladder" to p(0, 55, 95, 55, 95, 55, 95, 55),
+        // Long hold: one long, steady buzz.
+        "longhold" to p(0, 700),
         // Wrap: three long buzzes. Time is up.
         "wrap" to p(0, 900, 250, 900, 250, 900),
         // Overtime: two long buzzes, repeats while running over.

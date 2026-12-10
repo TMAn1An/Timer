@@ -73,6 +73,30 @@ void main() {
     expect(c.sectionAt(599000), 2);
   });
 
+  test('each section can choose its own vibration', () {
+    const c = SessionConfig(
+      checkpoint: 0,
+      warnings: {},
+      sections: [
+        Section('A', 3),
+        Section('B', 3, cue: 'heartbeat'),
+        Section('C', 2, cue: 'silent'),
+        Section('D', 2, cue: 'ladder'),
+      ],
+    );
+    final ids = c.plan().map((p) => '${p.atMs ~/ 1000}:${p.cue.id}').toList();
+    expect(ids, ['0:go', '180:heartbeat', '480:ladder', '600:wrap']);
+    final back = SessionConfig.fromJson(jsonDecode(jsonEncode(c.toJson())));
+    expect(back.sections.map((s) => s.cue), [
+      'section',
+      'heartbeat',
+      'silent',
+      'ladder',
+    ]);
+    // Old saved sections without a cue fall back to the default.
+    expect(Section.fromJson({'name': 'X', 'minutes': 4}).cue, 'section');
+  });
+
   test('config survives a JSON round trip', () {
     const c = SessionConfig(
       minutes: 7,

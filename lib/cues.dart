@@ -62,6 +62,36 @@ const cueSection = CueInfo(
   'Time to move to your next section.',
   [0, 80, 130, 80, 130, 420],
 );
+const cueHeartbeat = CueInfo(
+  'heartbeat',
+  'Heartbeat',
+  'Lub-dub, lub-dub.',
+  'A gentle section change.',
+  [0, 70, 90, 150, 380, 70, 90, 150],
+);
+const cueLadder = CueInfo(
+  'ladder',
+  'Ladder',
+  'Four quick taps.',
+  'A busy section change, easy to notice.',
+  [0, 55, 95, 55, 95, 55, 95, 55],
+);
+const cueLongHold = CueInfo(
+  'longhold',
+  'Long hold',
+  'One long, steady buzz.',
+  'A calm, unmistakable section change.',
+  [0, 700],
+);
+
+/// Silent: the section changes without a vibration.
+const cueSilent = CueInfo(
+  'silent',
+  'Silent',
+  'No vibration.',
+  'The section changes quietly.',
+  [0],
+);
 const cueWrap = CueInfo(
   'wrap',
   'Time’s up',
@@ -97,5 +127,20 @@ const allCues = [
   cueOvertime,
 ];
 
-CueInfo cueById(String id) =>
-    [...allCues, cuePause].firstWhere((c) => c.id == id, orElse: () => cueGo);
+/// Vibrations a section can start with. None of them is used for warnings,
+/// so a section change can never be mistaken for running out of time.
+const sectionCues = [
+  cueSection,
+  cueHeartbeat,
+  cueLadder,
+  cueLongHold,
+  cueSilent,
+];
+
+bool isSectionCue(String id) => sectionCues.any((c) => c.id == id);
+
+CueInfo cueById(String id) => [
+  ...allCues,
+  ...sectionCues,
+  cuePause,
+].firstWhere((c) => c.id == id, orElse: () => cueGo);

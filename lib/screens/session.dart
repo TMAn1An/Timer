@@ -93,7 +93,7 @@ class _SessionScreenState extends State<SessionScreen> {
     } else if (s.nextCueAtMs >= s.elapsedMs && s.nextCuePattern.isNotEmpty) {
       final cue = cueById(s.nextCuePattern);
       final si = widget.config.sectionAt(s.nextCueAtMs);
-      final name = cue.id == 'section' && si >= 0
+      final name = isSectionCue(cue.id) && si >= 0
           ? widget.config.sections[si].name
           : cue.name;
       next = 'Next: $name in ${clock(s.nextCueAtMs - s.elapsedMs)}';

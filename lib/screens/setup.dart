@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../cues.dart';
 import '../engine.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -106,6 +107,15 @@ class _SetupScreenState extends State<SetupScreen> {
       initial: c.sections[i].name,
     );
     if (name != null) _editSection(i, c.sections[i].copyWith(name: name));
+  }
+
+  Future<void> _pickCue(int i) async {
+    final id = await pickSectionCue(
+      context,
+      sectionName: c.sections[i].name,
+      current: c.sections[i].cue,
+    );
+    if (id != null) _editSection(i, c.sections[i].copyWith(cue: id));
   }
 
   // ---- presets ----
@@ -256,6 +266,7 @@ class _SetupScreenState extends State<SetupScreen> {
                     _SectionRow(
                       section: c.sections[i],
                       onRename: () => _rename(i),
+                      onCue: i == 0 ? null : () => _pickCue(i),
                       onMinutes: (m) =>
                           _editSection(i, c.sections[i].copyWith(minutes: m)),
                       onDelete: c.sections.length > 1
@@ -382,7 +393,7 @@ class _SectionStrip extends StatelessWidget {
               flex: sections[i].minutes,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                alignment: Alignment.centerLeft,
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: p.onBrand.withValues(alpha: i.isEven ? 0.22 : 0.12),
                   borderRadius: BorderRadius.circular(12),
@@ -399,6 +410,7 @@ class _SectionStrip extends StatelessWidget {
                     final fits = tp.width <= box.maxWidth;
                     return Text(
                       fits ? sections[i].name : '${sections[i].minutes}m',
+                      textAlign: TextAlign.center,
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.clip,
@@ -418,11 +430,16 @@ class _SectionStrip extends StatelessWidget {
 class _SectionRow extends StatelessWidget {
   final Section section;
   final VoidCallback onRename;
+
+  /// Opens the vibration picker; null for the first section, which starts
+  /// with the Go tap.
+  final VoidCallback? onCue;
   final ValueChanged<int> onMinutes;
   final VoidCallback? onDelete;
   const _SectionRow({
     required this.section,
     required this.onRename,
+    required this.onCue,
     required this.onMinutes,
     required this.onDelete,
   });
@@ -461,17 +478,23 @@ class _SectionRow extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: InkWell(
-              onTap: onRename,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Text(
-                  section.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Type.head(p.ink),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                InkWell(
+                  onTap: onRename,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 6, bottom: 4),
+                    child: Text(
+                      section.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Type.head(p.ink),
+                    ),
+                  ),
                 ),
-              ),
+                _CueChip(section: section, onTap: onCue),
+              ],
             ),
           ),
           btn(
@@ -705,6 +728,61 @@ class _Stepper extends StatelessWidget {
         const SizedBox(width: 8),
         cell(1, Icons.add),
       ],
+    );
+  }
+}
+
+/// Shows a section's start vibration; tap to change it.
+class _CueChip extends StatelessWidget {
+  final Section section;
+  final VoidCallback? onTap;
+  const _CueChip({required this.section, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    if (onTap == null) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(
+          children: [
+            Rhythm(cueGo, width: 70, height: 6),
+            const SizedBox(width: 8),
+            Text('Go', style: Type.small(p.grey)),
+          ],
+        ),
+      );
+    }
+    final cue = cueById(section.cue);
+    return Semantics(
+      button: true,
+      label: 'Vibration: ${cue.name}. Change',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 2, bottom: 6, right: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (cue.id == 'silent')
+                Icon(Icons.vibration, size: 14, color: p.grey)
+              else
+                Rhythm(cue, width: 70, height: 6),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  cue.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Type.small(p.brand, w: FontWeight.w700),
+                ),
+              ),
+              Icon(Icons.expand_more, size: 18, color: p.brand),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

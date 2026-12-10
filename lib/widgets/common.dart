@@ -108,6 +108,120 @@ Future<String?> askName(
   );
 }
 
+/// Lets the user choose which vibration starts a section. Tapping an option
+/// plays it, so it can be felt before choosing.
+Future<String?> pickSectionCue(
+  BuildContext context, {
+  required String sectionName,
+  required String current,
+}) {
+  final p = context.pal;
+  return showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: p.paper,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (context) {
+      var selected = current;
+      return StatefulBuilder(
+        builder: (context, setSheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: p.rule,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  sectionName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Type.title(p.ink).copyWith(fontSize: 26),
+                ),
+                const SizedBox(height: 4),
+                Text('Vibration when it starts', style: Type.body(p.grey)),
+                const SizedBox(height: 16),
+                for (final cue in sectionCues)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Material(
+                      color: selected == cue.id ? p.brand : p.tint,
+                      borderRadius: BorderRadius.circular(12),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () {
+                          if (cue.id != 'silent') Engine.preview(cue.id);
+                          setSheet(() => selected = cue.id);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  cue.name,
+                                  style: Type.head(
+                                    selected == cue.id ? p.onBrand : p.ink,
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                width: 96,
+                                child: Center(
+                                  child: cue.id == 'silent'
+                                      ? Icon(
+                                          Icons.vibration,
+                                          size: 18,
+                                          color:
+                                              (selected == cue.id
+                                                      ? p.onBrand
+                                                      : p.grey)
+                                                  .withValues(alpha: 0.6),
+                                        )
+                                      : Rhythm(
+                                          cue,
+                                          width: 96,
+                                          color: selected == cue.id
+                                              ? p.onBrand
+                                              : null,
+                                        ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                BigButton(
+                  'Use this vibration',
+                  onPressed: () => Navigator.of(context).pop(selected),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
 /// Small circled "i" that opens [showInfo].
 class InfoDot extends StatelessWidget {
   final String title;
@@ -381,7 +495,7 @@ class CueSheet extends StatelessWidget {
                     ),
                     Expanded(
                       child: Text(
-                        c.cue.id == 'section'
+                        isSectionCue(c.cue.id)
                             ? (labels[c.atMs] ?? c.cue.name)
                             : c.cue.name,
                         maxLines: 1,
@@ -390,11 +504,17 @@ class CueSheet extends StatelessWidget {
                             .copyWith(fontWeight: FontWeight.w600),
                       ),
                     ),
-                    Rhythm(
-                      c.cue,
+                    // Fixed column, centred, so the rhythms line up.
+                    SizedBox(
                       width: 84,
-                      height: 7,
-                      color: done ? p.rule : null,
+                      child: Center(
+                        child: Rhythm(
+                          c.cue,
+                          width: 84,
+                          height: 7,
+                          color: done ? p.rule : null,
+                        ),
+                      ),
                     ),
                   ],
                 ),

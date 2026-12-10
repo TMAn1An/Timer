@@ -19,6 +19,13 @@ class LibraryScreen extends StatelessWidget {
           children: [
             for (final c in allCues) ...[CueRow(c), const Divider()],
             const SizedBox(height: 28),
+            Text('Section starts', style: Type.title(p.ink)),
+            const SizedBox(height: 4),
+            for (final c in sectionCues.where((c) => c.id != 'silent')) ...[
+              CueRow(c),
+              const Divider(),
+            ],
+            const SizedBox(height: 28),
             BigButton(
               'Replay the introduction',
               soft: true,

@@ -75,6 +75,9 @@ silent mode and Do Not Disturb.
   17 min, Close 5 min). You feel *short, short, long* when it is time to move
   on. The live screen shows the current part, and the dial has a ring of
   section arcs. With sections on, the talk length is the sum of the parts.
+  Each section can have its own start vibration: Next section, Heartbeat,
+  Ladder, Long hold or Silent. Tap the rhythm under a section's name to
+  feel each option and pick one.
 - **Presets:** save the current setup under a name and load it with one tap
   from the bookmark button. Three starters are included (Lightning talk,
   Class presentation, Conference talk) and can be deleted.
@@ -119,7 +122,7 @@ flutter build apk --release
 # -> build/app/outputs/flutter-apk/app-release.apk
 ```
 
-Download the APK from [`release/`](release/) (`Tactus-1.7.0.apk`). It is signed with the debug key,
+Download the APK from [`release/`](release/) (`Tactus-1.8.0.apk`). It is signed with the debug key,
 so it is fine for sideloading but needs your own signing key before going to the Play Store.
 
 Requires Android 7.0+ (API 24). Built with Flutter 3.50.
