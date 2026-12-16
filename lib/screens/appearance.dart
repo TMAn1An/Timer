@@ -10,9 +10,9 @@ class AppearanceScreen extends StatelessWidget {
   const AppearanceScreen({super.key});
 
   static const _preview = SessionConfig(
-    minutes: 20,
+    seconds: 1200,
     checkpoint: -1,
-    warnings: {5, 1},
+    warnings: {300, 60},
   );
 
   @override

@@ -162,9 +162,9 @@ class _Intro extends StatelessWidget {
   const _Intro();
 
   static const _sample = SessionConfig(
-    minutes: 20,
+    seconds: 1200,
     checkpoint: -1,
-    warnings: {5, 1},
+    warnings: {300, 60},
   );
 
   @override
@@ -308,7 +308,7 @@ class _Reliability extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: p.brand, size: 20),
+          Icon(icon, color: p.link, size: 20),
           const SizedBox(width: 12),
           Expanded(child: Text(t, style: Type.body(p.ink))),
         ],
@@ -316,8 +316,7 @@ class _Reliability extends StatelessWidget {
     );
     return _Page(
       title: 'Make it reliable.',
-      body:
-          'Phones put apps to sleep to save battery. Allow these so your cues arrive on time, even in a long talk.',
+      body: 'Phones put apps to sleep to save battery. Allow these so your cues arrive on time, even in a long talk.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

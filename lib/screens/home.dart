@@ -29,9 +29,8 @@ class _HomeShellState extends State<HomeShell> {
     super.initState();
     if (widget.openSetup) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        Navigator.of(
-          context,
-        ).push(MaterialPageRoute(builder: (_) => const SetupFlow()));
+        Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => const SetupFlow()));
       });
     }
   }
@@ -67,10 +66,7 @@ class _HomeShellState extends State<HomeShell> {
               selectedIcon: Icon(Icons.bookmarks),
               label: 'Presets',
             ),
-            NavigationDestination(
-              icon: Icon(Icons.vibration),
-              label: 'Cues',
-            ),
+            NavigationDestination(icon: Icon(Icons.vibration), label: 'Cues'),
             NavigationDestination(
               icon: Icon(Icons.settings_outlined),
               selectedIcon: Icon(Icons.settings),
@@ -87,9 +83,9 @@ class _HomeShellState extends State<HomeShell> {
 class TalkTab extends StatelessWidget {
   const TalkTab({super.key});
 
-  void _open(BuildContext context, SetupStep step) => Navigator.of(
-    context,
-  ).push(MaterialPageRoute(builder: (_) => SetupFlow(start: step)));
+  void _open(BuildContext context, SetupStep step) =>
+      Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => SetupFlow(start: step)));
 
   @override
   Widget build(BuildContext context) {
@@ -133,20 +129,14 @@ class TalkTab extends StatelessWidget {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Text(
-                                          'Length',
-                                          style: Type.head(soft),
-                                        ),
+                                        Text('Length', style: Type.head(soft)),
                                         const SizedBox(height: 6),
                                         FittedBox(
                                           fit: BoxFit.scaleDown,
                                           alignment: Alignment.centerLeft,
                                           child: Text(
-                                            minutesLabel(c.minutes),
-                                            style: Type.figure(
-                                              44,
-                                              p.onBrand,
-                                            ),
+                                            durationLabel(c.seconds),
+                                            style: Type.figure(44, p.onBrand),
                                           ),
                                         ),
                                         const SizedBox(height: 10),
@@ -183,9 +173,12 @@ class TalkTab extends StatelessWidget {
                           title: 'Length and sections',
                           summary: c.hasSections
                               ? c.sections
-                                    .map((s) => '${s.name} ${s.minutes}m')
+                                    .map(
+                                      (s) =>
+                                          '${s.name} ${shortDuration(s.seconds)}',
+                                    )
                                     .join(' · ')
-                              : '${minutesLabel(c.minutes)}, no sections',
+                              : '${durationLabel(c.seconds)}, no sections',
                           onTap: () => _open(context, SetupStep.length),
                         ),
                         _StepCard(
@@ -219,7 +212,7 @@ class TalkTab extends StatelessWidget {
                 border: Border(top: BorderSide(color: p.rule)),
               ),
               child: BigButton(
-                'Start ${minutesLabel(c.minutes)} talk',
+                'Start ${durationLabel(c.seconds)} talk',
                 onPressed: () => startTalk(context, c),
               ),
             ),
@@ -233,12 +226,12 @@ class TalkTab extends StatelessWidget {
     final cp = switch (c.checkpoint) {
       0 => 'No checkpoints',
       -1 => 'Checkpoint at half',
-      _ => 'Checkpoint every ${c.checkpoint} min',
+      _ => 'Checkpoint every ${durationLabel(c.checkpoint)}',
     };
     final w = c.activeWarnings;
     final warn = w.isEmpty
         ? 'no warnings'
-        : 'warnings at ${w.join(', ')} min left';
+        : 'warnings at ${w.map(shortDuration).join(', ')} left';
     return '$cp · $warn';
   }
 
@@ -246,7 +239,7 @@ class TalkTab extends StatelessWidget {
     final parts = <String>[
       c.countIn == 0 ? 'No count-in' : '${c.countIn} s count-in',
       c.overtime
-          ? 'overtime every ${c.overtimeEverySec < 60 ? '${c.overtimeEverySec} s' : '${c.overtimeEverySec ~/ 60} min'}'
+          ? 'overtime every ${durationLabel(c.overtimeEverySec)}'
           : 'no overtime nudges',
       if (c.volumeControl) 'volume buttons',
       if (c.dnd) 'Do Not Disturb',
@@ -290,7 +283,7 @@ class _StepCard extends StatelessWidget {
                     color: p.paper,
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Text('$n', style: Type.figure(15, p.brand)),
+                  child: Text('$n', style: Type.figure(15, p.link)),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -343,7 +336,7 @@ class SettingsTab extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 20, color: p.brand),
+          Icon(icon, size: 20, color: p.link),
           const SizedBox(width: 12),
           Expanded(child: Text(text, style: Type.body(p.ink))),
         ],
@@ -407,9 +400,7 @@ class SettingsTab extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 24),
-              Center(
-                child: Text('Tactus 1.9.0', style: Type.small(p.grey)),
-              ),
+              Center(child: Text('Tactus 1.10.0', style: Type.small(p.grey))),
             ],
           ),
         ),
@@ -443,7 +434,7 @@ class _NavRow extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
           child: Row(
             children: [
-              Icon(icon, color: p.brand),
+              Icon(icon, color: p.link),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(

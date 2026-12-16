@@ -83,10 +83,12 @@ The app has four tabs on a bottom bar: **Talk**, **Presets**, **Cues** and
    If a permission is missing, Start says so first and offers to fix it.
 
 **Nothing is a fixed list.** Talks run up to 10 hours (quick picks up to 2 h,
-or *Other* for any hours and minutes; holding + or − speeds up to 5-minute
-steps). Checkpoints can be every any number of minutes, warnings can be added
-at any time left (e.g. 30 and 15 min for a long session), count-in goes up to
-30 s and overtime nudges can repeat every 30 s to 5 min.
+or *Other* for any hours, minutes and seconds; tap the big time to type it;
+holding + or − speeds up to 5-minute steps). Every time can be set to the
+second: talk and section lengths, checkpoints, warnings (e.g. 30 and 15 min
+for a long session, or 30 s for a lightning talk), count-in and overtime
+nudges. A warning as long as the talk or longer is shown struck through,
+because it can never play.
 
 ## Features
 
@@ -151,7 +153,7 @@ flutter build apk --release
 # -> build/app/outputs/flutter-apk/app-release.apk
 ```
 
-Download the APK from [`release/`](release/) (`Tactus-1.9.0.apk`).
+Download the APK from [`release/`](release/) (`Tactus-1.10.0.apk`).
 
 **Signing:** every build is signed with one fixed key committed in the repo,
 `android/app/tactus-dev.jks` (alias `tactus`, password `tactus-dev`), so a new APK
@@ -160,7 +162,7 @@ key: anyone with the repo can sign with it. For the Play Store, use a private
 key kept outside the repo.
 
 Builds up to 1.8.0 were signed with each build machine's own debug key. To move
-from one of those to 1.9.0, uninstall the old app once (settings and presets
+from one of those to 1.9.0 or later, uninstall the old app once (settings and presets
 are lost that one time); later updates install over the top.
 
 Requires Android 7.0+ (API 24). Built with Flutter 3.50.

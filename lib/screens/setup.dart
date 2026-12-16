@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -71,9 +72,10 @@ class _SetupFlowState extends State<SetupFlow> {
           ),
           title: Text(
             'Step ${_step + 1} of ${SetupStep.values.length}',
-            style: Type.small(p.grey, w: FontWeight.w600).copyWith(
-              fontSize: 15,
-            ),
+            style: Type.small(
+              p.grey,
+              w: FontWeight.w600,
+            ).copyWith(fontSize: 15),
           ),
           actions: [
             if (!last)
@@ -87,10 +89,7 @@ class _SetupFlowState extends State<SetupFlow> {
             preferredSize: const Size.fromHeight(12),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: StepBar(
-                count: SetupStep.values.length,
-                current: _step,
-              ),
+              child: StepBar(count: SetupStep.values.length, current: _step),
             ),
           ),
         ),
@@ -136,7 +135,7 @@ class _SetupFlowState extends State<SetupFlow> {
                 Expanded(
                   child: last
                       ? BigButton(
-                          'Start ${minutesLabel(c.minutes)} talk',
+                          'Start ${durationLabel(c.seconds)} talk',
                           onPressed: () => startTalk(context, c),
                         )
                       : BigButton(
@@ -159,30 +158,23 @@ class _SetupFlowState extends State<SetupFlow> {
     return [
       _LengthCard(
         config: c,
-        onStep: (d) => _set(c.copyWith(minutes: c.baseMinutes + d)),
+        onStep: (d) => _set(c.copyWith(seconds: c.baseSeconds + d)),
+        onType: _typeLength,
       ),
       const SizedBox(height: 12),
       if (!c.hasSections) ...[
         Chips<int>(
           values: SessionConfig.lengthChoices,
-          label: (m) => m < 60 ? '$m' : '${m ~/ 60}h${m % 60 == 0 ? '' : ' ${m % 60}'}',
-          selected: (m) => c.minutes == m,
-          onTap: (m) => _set(c.copyWith(minutes: m)),
+          label: shortDuration,
+          selected: (v) => c.seconds == v,
+          onTap: (v) => _set(c.copyWith(seconds: v)),
           customLabel: 'Other',
-          customSelected: !SessionConfig.lengthChoices.contains(c.minutes),
-          onCustom: () async {
-            final m = await askDuration(
-              context,
-              title: 'Talk length',
-              initial: c.minutes,
-              max: SessionConfig.maxMinutes,
-            );
-            if (m != null) _set(c.copyWith(minutes: m));
-          },
+          customSelected: !SessionConfig.lengthChoices.contains(c.seconds),
+          onCustom: _typeLength,
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Text(
-          'Up to ${SessionConfig.maxMinutes ~/ 60} hours. Hold + or − to change faster.',
+          'Tap the time or Other to type hours, minutes and seconds. Hold + or − to change faster.',
           style: Type.small(p.grey),
         ),
       ],
@@ -202,32 +194,51 @@ class _SetupFlowState extends State<SetupFlow> {
             section: c.sections[i],
             onRename: () => _rename(i),
             onCue: i == 0 ? null : () => _pickCue(i),
-            onMinutes: (m) =>
-                _editSection(i, c.sections[i].copyWith(minutes: m)),
-            onCustomMinutes: () => _customSectionMinutes(i),
-            onDelete: c.sections.length > 1 ? () => _editSection(i, null) : null,
+            onSeconds: (v) =>
+                _editSection(i, c.sections[i].copyWith(seconds: v)),
+            onType: () => _typeSection(i),
+            onDelete: c.sections.length > 1
+                ? () => _editSection(i, null)
+                : null,
           ),
         if (c.sections.length < SessionConfig.maxSections)
           BigButton('Add section', soft: true, onPressed: _addSection),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Text(
-          'Tap a name to rename it, or the vibration under it to change how that part starts.',
+          'Tap a name to rename it, the time to type minutes and seconds, or the vibration to change how that part starts.',
           style: Type.small(p.grey),
         ),
       ],
     ];
   }
 
+  Future<void> _typeLength() async {
+    final v = await askDuration(
+      context,
+      title: 'Talk length',
+      initial: c.seconds,
+      min: SessionConfig.minSeconds,
+      max: SessionConfig.maxSeconds,
+      hours: true,
+    );
+    if (v != null) _set(c.copyWith(seconds: v));
+  }
+
   void _toggleSections(bool on) {
     if (on == c.hasSections) return;
     if (!on) {
-      _set(c.copyWith(minutes: c.minutes, sections: const []));
+      _set(c.copyWith(seconds: c.seconds, sections: const []));
       return;
     }
-    final m = c.baseMinutes;
-    final open = (m * 0.2).round().clamp(1, 60);
-    final close = (m * 0.2).round().clamp(1, 60);
-    final main = (m - open - close).clamp(1, SessionConfig.maxMinutes);
+    // Split the current length 20 / 60 / 20, in whole minutes where it can.
+    final t = c.baseSeconds;
+    int part(double f) {
+      final raw = (t * f).round();
+      return raw >= 120 ? (raw / 60).round() * 60 : raw.clamp(5, t);
+    }
+
+    final open = part(0.2), close = part(0.2);
+    final main = (t - open - close).clamp(5, SessionConfig.maxSectionSeconds);
     _set(
       c.copyWith(
         sections: [
@@ -252,7 +263,10 @@ class _SetupFlowState extends State<SetupFlow> {
   void _addSection() {
     _set(
       c.copyWith(
-        sections: [...c.sections, Section('Part ${c.sections.length + 1}', 5)],
+        sections: [
+          ...c.sections,
+          Section('Part ${c.sections.length + 1}', 300),
+        ],
       ),
     );
   }
@@ -266,15 +280,16 @@ class _SetupFlowState extends State<SetupFlow> {
     if (name != null) _editSection(i, c.sections[i].copyWith(name: name));
   }
 
-  Future<void> _customSectionMinutes(int i) async {
-    final m = await askNumber(
+  Future<void> _typeSection(int i) async {
+    final v = await askDuration(
       context,
       title: c.sections[i].name,
-      unit: 'min',
-      initial: c.sections[i].minutes,
-      max: 300,
+      initial: c.sections[i].seconds,
+      min: 5,
+      max: SessionConfig.maxSectionSeconds,
+      hours: true,
     );
-    if (m != null) _editSection(i, c.sections[i].copyWith(minutes: m));
+    if (v != null) _editSection(i, c.sections[i].copyWith(seconds: v));
   }
 
   Future<void> _pickCue(int i) async {
@@ -290,12 +305,13 @@ class _SetupFlowState extends State<SetupFlow> {
 
   List<Widget> _cuesStep() {
     final p = context.pal;
-    // Suggested warnings that fit the talk, plus any custom ones chosen.
+    // Suggested warnings that fit the talk, plus any chosen ones.
     final warnValues = {
-      ...SessionConfig.warningChoices.where((m) => m < c.minutes),
+      ...SessionConfig.warningChoices.where((w) => w < c.seconds),
       ...c.warnings,
     }.toList()..sort();
     final cpCustom = !SessionConfig.checkpointChoices.contains(c.checkpoint);
+    final skipped = c.warnings.where((w) => w >= c.seconds).toList();
     return [
       const FieldLabel(
         'Checkpoints',
@@ -303,69 +319,74 @@ class _SetupFlowState extends State<SetupFlow> {
       ),
       Chips<int>(
         values: SessionConfig.checkpointChoices
-            .where((v) => v <= 0 || v < c.minutes)
+            .where((v) => v <= 0 || v < c.seconds)
             .toList(),
         label: (v) => switch (v) {
           0 => 'Off',
           -1 => 'Half',
-          _ => '$v min',
+          _ => shortDuration(v),
         },
         selected: (v) => c.checkpoint == v,
         onTap: (v) => _set(c.copyWith(checkpoint: v)),
-        customLabel: cpCustom ? '${c.checkpoint} min' : 'Other',
+        customLabel: cpCustom ? shortDuration(c.checkpoint) : 'Other',
         customSelected: cpCustom,
         onCustom: () async {
-          final m = await askNumber(
+          final v = await askDuration(
             context,
             title: 'A checkpoint every',
-            unit: 'min',
             initial: c.checkpoint > 0 ? c.checkpoint : null,
-            max: SessionConfig.maxMinutes,
+            min: 10,
+            max: (c.seconds - 1).clamp(10, SessionConfig.maxSeconds),
+            hours: c.seconds >= 3600,
           );
-          if (m != null) _set(c.copyWith(checkpoint: m));
+          if (v != null) _set(c.copyWith(checkpoint: v));
         },
       ),
-      const SizedBox(height: 6),
-      Text(
-        switch (c.checkpoint) {
-          0 => 'No checkpoints.',
-          -1 => 'One at the halfway point.',
-          _ => 'Every ${c.checkpoint} min. Skipped when another cue is near.',
-        },
-        style: Type.small(p.grey),
-      ),
+      const SizedBox(height: 8),
+      Text(switch (c.checkpoint) {
+        0 => 'No checkpoints.',
+        -1 => 'One at the halfway point.',
+        _ =>
+          'Every ${durationLabel(c.checkpoint)}. Skipped when another cue is near.',
+      }, style: Type.small(p.grey)),
       const SizedBox(height: 28),
       const FieldLabel(
         'Time-left warnings',
-        hint: 'Three firm beats when this many minutes are left. Pick any.',
+        hint: 'Three firm beats when this much time is left. Pick any.',
       ),
       Chips<int>(
         values: warnValues,
-        label: (m) => '$m min',
-        selected: (m) => c.warnings.contains(m),
-        onTap: (m) {
-          final w = {...c.warnings};
-          w.contains(m) ? w.remove(m) : w.add(m);
-          _set(c.copyWith(warnings: w));
+        label: shortDuration,
+        selected: (w) => c.warnings.contains(w),
+        dimmed: (w) => w >= c.seconds,
+        onTap: (w) {
+          final next = {...c.warnings};
+          next.contains(w) ? next.remove(w) : next.add(w);
+          _set(c.copyWith(warnings: next));
         },
         customLabel: 'Add',
         onCustom: () async {
-          final m = await askNumber(
+          final v = await askDuration(
             context,
             title: 'Warn me with this much left',
-            unit: 'min',
-            max: (c.minutes - 1).clamp(1, SessionConfig.maxMinutes),
+            min: 5,
+            max: (c.seconds - 1).clamp(5, SessionConfig.maxSeconds),
+            hours: c.seconds > 3600,
           );
-          if (m != null) _set(c.copyWith(warnings: {...c.warnings, m}));
+          if (v != null) _set(c.copyWith(warnings: {...c.warnings, v}));
         },
       ),
-      const SizedBox(height: 6),
+      const SizedBox(height: 8),
       Text(
-        c.activeWarnings.isEmpty
-            ? 'No warnings. You will still feel Time’s up.'
-            : '${c.activeWarnings.contains(1) ? 'The 1 min warning plays Last call. ' : ''}'
-                  '${c.warnings.length > c.activeWarnings.length ? 'Warnings longer than the talk are skipped.' : ''}',
-        style: Type.small(p.grey),
+        [
+          if (c.activeWarnings.isEmpty)
+            'No warnings yet. You will still feel Time’s up.',
+          if (c.activeWarnings.contains(SessionConfig.lastCallSec))
+            'The 1 min warning plays Last call.',
+          if (skipped.isNotEmpty)
+            '${skipped.map(shortDuration).join(', ')} ${skipped.length == 1 ? 'is' : 'are'} as long as the talk or longer, so ${skipped.length == 1 ? 'it is' : 'they are'} skipped. Tap to remove.',
+        ].join(' '),
+        style: Type.small(skipped.isEmpty ? p.grey : p.ink),
       ),
       const SizedBox(height: 28),
       _LinkRow(
@@ -384,8 +405,9 @@ class _SetupFlowState extends State<SetupFlow> {
   List<Widget> _endsStep() {
     final p = context.pal;
     final countCustom = !SessionConfig.countInChoices.contains(c.countIn);
-    final otCustom = !SessionConfig.overtimeChoices.contains(c.overtimeEverySec);
-    String secs(int s) => s < 60 ? '$s s' : '${s ~/ 60} min';
+    final otCustom = !SessionConfig.overtimeChoices.contains(
+      c.overtimeEverySec,
+    );
     return [
       const FieldLabel(
         'Count-in',
@@ -393,11 +415,21 @@ class _SetupFlowState extends State<SetupFlow> {
       ),
       Chips<int>(
         values: SessionConfig.countInChoices,
-        label: (s) => s == 0 ? 'None' : '$s s',
+        label: (s) => s == 0 ? 'None' : shortDuration(s),
         selected: (s) => c.countIn == s,
         onTap: (s) => _set(c.copyWith(countIn: s)),
-        customLabel: countCustom ? '${c.countIn} s' : null,
+        customLabel: countCustom ? shortDuration(c.countIn) : 'Other',
         customSelected: countCustom,
+        onCustom: () async {
+          final v = await askDuration(
+            context,
+            title: 'Count-in',
+            initial: c.countIn,
+            min: 0,
+            max: 300,
+          );
+          if (v != null) _set(c.copyWith(countIn: v));
+        },
       ),
       const SizedBox(height: 28),
       const FieldLabel(
@@ -406,19 +438,28 @@ class _SetupFlowState extends State<SetupFlow> {
       ),
       Chips<int>(
         values: SessionConfig.overtimeChoices,
-        label: (s) => s == 0 ? 'Off' : secs(s),
+        label: (s) => s == 0 ? 'Off' : shortDuration(s),
         selected: (s) => c.overtimeEverySec == s,
         onTap: (s) => _set(c.copyWith(overtimeEverySec: s)),
-        customLabel: otCustom ? secs(c.overtimeEverySec) : null,
+        customLabel: otCustom ? shortDuration(c.overtimeEverySec) : 'Other',
         customSelected: otCustom,
+        onCustom: () async {
+          final v = await askDuration(
+            context,
+            title: 'Nudge me every',
+            initial: c.overtimeEverySec > 0 ? c.overtimeEverySec : null,
+            min: 10,
+            max: 1800,
+          );
+          if (v != null) _set(c.copyWith(overtimeEverySec: v));
+        },
       ),
       const SizedBox(height: 28),
       Text('While you present', style: Type.head(p.ink)),
       const SizedBox(height: 10),
       SwitchRow(
         title: 'Volume buttons',
-        hint:
-            'Press a volume button twice quickly to pause or resume, even with the screen locked.',
+        hint: 'Press a volume button twice quickly to pause or resume, even with the screen locked.',
         value: c.volumeControl,
         onChanged: (v) => _set(c.copyWith(volumeControl: v)),
       ),
@@ -467,7 +508,7 @@ class _SetupFlowState extends State<SetupFlow> {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      minutesLabel(c.minutes),
+                      durationLabel(c.seconds),
                       style: Type.figure(34, p.onBrand),
                     ),
                   ),
@@ -497,7 +538,7 @@ class _SetupFlowState extends State<SetupFlow> {
         Padding(
           padding: const EdgeInsets.only(top: 10),
           child: Text(
-            'Then Overtime every ${c.overtimeEverySec < 60 ? '${c.overtimeEverySec} s' : '${c.overtimeEverySec ~/ 60} min'} until you end.',
+            'Then Overtime every ${durationLabel(c.overtimeEverySec)} until you end.',
             style: Type.small(p.grey),
           ),
         ),
@@ -512,10 +553,18 @@ class _SetupFlowState extends State<SetupFlow> {
 }
 
 /// The talk length on the colour field, with a − / + stepper.
+/// Tap the figure to type an exact time.
 class _LengthCard extends StatefulWidget {
   final SessionConfig config;
+
+  /// Change the length by this many seconds.
   final ValueChanged<int> onStep;
-  const _LengthCard({required this.config, required this.onStep});
+  final VoidCallback onType;
+  const _LengthCard({
+    required this.config,
+    required this.onStep,
+    required this.onType,
+  });
 
   @override
   State<_LengthCard> createState() => _LengthCardState();
@@ -525,26 +574,35 @@ class _LengthCardState extends State<_LengthCard> {
   Timer? _repeat;
   int _ticks = 0;
 
-  void _step(int d) {
-    final m = widget.config.baseMinutes + d;
-    if (m < 1 || m > SessionConfig.maxMinutes) return;
-    HapticFeedback.selectionClick();
-    widget.onStep(d);
+  /// One step: 5 s under a minute, 1 min above, 5 min while held long.
+  int _amount(int dir, {bool big = false}) {
+    final base = widget.config.baseSeconds;
+    if (base < 60 || (base == 60 && dir < 0)) return 5 * dir;
+    if (!big) {
+      final off = base % 60; // snap odd seconds to the minute first
+      if (off != 0) return dir > 0 ? 60 - off : -off;
+      return 60 * dir;
+    }
+    final off = base % 300;
+    if (off != 0) return dir > 0 ? 300 - off : -off;
+    return 300 * dir;
   }
 
-  // Holding speeds up: 1 min steps at first, then 5 min steps.
-  void _hold(int d) {
+  void _step(int dir, {bool big = false}) {
+    final next = widget.config.baseSeconds + _amount(dir, big: big);
+    if (next < SessionConfig.minSeconds || next > SessionConfig.maxSeconds) {
+      return;
+    }
+    HapticFeedback.selectionClick();
+    widget.onStep(next - widget.config.baseSeconds);
+  }
+
+  void _hold(int dir) {
     _repeat?.cancel();
     _ticks = 0;
     _repeat = Timer.periodic(const Duration(milliseconds: 110), (_) {
       _ticks++;
-      final big = _ticks > 12;
-      final base = widget.config.baseMinutes;
-      if (big && base % 5 != 0) {
-        _step(d > 0 ? 5 - base % 5 : -(base % 5));
-      } else {
-        _step(big ? d * 5 : d);
-      }
+      _step(dir, big: _ticks > 12);
     });
   }
 
@@ -556,12 +614,21 @@ class _LengthCardState extends State<_LengthCard> {
     super.dispose();
   }
 
+  /// The big figure and its unit.
+  static (String, String) _figure(int t) {
+    final h = t ~/ 3600, m = (t % 3600) ~/ 60, s = t % 60;
+    String two(int v) => v.toString().padLeft(2, '0');
+    if (t < 60) return ('$s', 'sec');
+    if (h == 0) return s == 0 ? ('$m', 'min') : ('$m:${two(s)}', 'min');
+    return s == 0 ? ('$h:${two(m)}', 'h') : ('$h:${two(m)}:${two(s)}', 'h');
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
     final c = widget.config;
-    final m = c.minutes;
-    final soft = p.onBrand.withValues(alpha: 0.75);
+    final (figure, unit) = _figure(c.seconds);
+    final soft = p.onBrand.withValues(alpha: 0.82);
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
       decoration: BoxDecoration(
@@ -576,23 +643,36 @@ class _LengthCardState extends State<_LengthCard> {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.bottomLeft,
-                  child: Text(
-                    m < 60
-                        ? '$m'
-                        : '${m ~/ 60}:${(m % 60).toString().padLeft(2, '0')}',
-                    style: Type.figure(88, p.onBrand),
+                child: Semantics(
+                  button: !c.hasSections,
+                  label: 'Talk length ${durationLabel(c.seconds)}',
+                  child: GestureDetector(
+                    onTap: c.hasSections ? null : widget.onType,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.bottomLeft,
+                            child: Text(
+                              figure,
+                              style: Type.figure(88, p.onBrand),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Text(unit, style: Type.head(soft)),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Text(m < 60 ? 'min' : 'h', style: Type.head(soft)),
-              ),
-              const Spacer(),
               if (!c.hasSections)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
@@ -618,7 +698,7 @@ class _LengthCardState extends State<_LengthCard> {
 
   Widget _cell(int d, IconData icon, Pal p) => Semantics(
     button: true,
-    label: d < 0 ? 'One minute less' : 'One minute more',
+    label: d < 0 ? 'Shorter' : 'Longer',
     child: GestureDetector(
       onTap: () => _step(d),
       onLongPressStart: (_) => _hold(d),
@@ -678,8 +758,7 @@ class _DndRowState extends State<_DndRow> with WidgetsBindingObserver {
     final p = context.pal;
     return SwitchRow(
       title: 'Do Not Disturb',
-      hint:
-          'Silences calls and messages while the talk runs. Your cues still come through.',
+      hint: 'Silences calls and messages while the talk runs. Your cues still come through.',
       value: widget.value,
       onChanged: (v) {
         widget.onChanged(v);
@@ -736,7 +815,7 @@ class _LinkRow extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
           child: Row(
             children: [
-              Icon(icon, color: p.brand),
+              Icon(icon, color: p.link),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -772,9 +851,9 @@ class _SectionStrip extends StatelessWidget {
           for (var i = 0; i < sections.length; i++) ...[
             if (i > 0) const SizedBox(width: 4),
             Expanded(
-              flex: sections[i].minutes,
+              flex: math.max(1, sections[i].seconds),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: p.onBrand.withValues(alpha: i.isEven ? 0.22 : 0.12),
@@ -783,15 +862,27 @@ class _SectionStrip extends StatelessWidget {
                 child: LayoutBuilder(
                   builder: (context, box) {
                     final style = Type.small(p.onBrand, w: FontWeight.w700);
-                    final tp = TextPainter(
-                      text: TextSpan(text: sections[i].name, style: style),
-                      maxLines: 1,
-                      textDirection: TextDirection.ltr,
-                    )..layout();
-                    // Too narrow for the name: show the minutes instead.
-                    final fits = tp.width <= box.maxWidth;
+                    bool fits(String t) =>
+                        (TextPainter(
+                          text: TextSpan(text: t, style: style),
+                          maxLines: 1,
+                          textDirection: TextDirection.ltr,
+                        )..layout()).width <=
+                        box.maxWidth;
+                    // Too narrow for the name: fall back to the length,
+                    // then a compact length, then nothing.
+                    final len = shortDuration(sections[i].seconds);
+                    final tight = len
+                        .replaceAll(' min', 'm')
+                        .replaceAll(' s', 's')
+                        .replaceAll(' ', '');
+                    final label = [
+                      sections[i].name,
+                      len,
+                      tight,
+                    ].firstWhere(fits, orElse: () => '');
                     return Text(
-                      fits ? sections[i].name : '${sections[i].minutes}m',
+                      label,
                       textAlign: TextAlign.center,
                       maxLines: 1,
                       softWrap: false,
@@ -809,7 +900,6 @@ class _SectionStrip extends StatelessWidget {
   }
 }
 
-
 class _SectionRow extends StatelessWidget {
   final Section section;
   final VoidCallback onRename;
@@ -817,17 +907,26 @@ class _SectionRow extends StatelessWidget {
   /// Opens the vibration picker; null for the first section, which starts
   /// with the Go tap.
   final VoidCallback? onCue;
-  final ValueChanged<int> onMinutes;
-  final VoidCallback onCustomMinutes;
+  final ValueChanged<int> onSeconds;
+  final VoidCallback onType;
   final VoidCallback? onDelete;
   const _SectionRow({
     required this.section,
     required this.onRename,
     required this.onCue,
-    required this.onMinutes,
-    required this.onCustomMinutes,
+    required this.onSeconds,
+    required this.onType,
     required this.onDelete,
   });
+
+  /// One − / + step: 5 s under a minute, otherwise to the next whole minute.
+  int _next(int dir) {
+    final t = section.seconds;
+    if (t < 60 || (t == 60 && dir < 0)) return t + 5 * dir;
+    final off = t % 60;
+    if (off != 0) return dir > 0 ? t + 60 - off : t - off;
+    return t + 60 * dir;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -849,7 +948,11 @@ class _SectionRow extends StatelessWidget {
             color: p.paper,
             borderRadius: BorderRadius.circular(10),
           ),
-          child: Icon(icon, size: 20, color: onTap == null ? p.rule : p.brand),
+          child: Icon(
+            icon,
+            size: 20,
+            color: onTap == null ? p.grey.withValues(alpha: 0.4) : p.link,
+          ),
         ),
       ),
     );
@@ -860,16 +963,17 @@ class _SectionRow extends StatelessWidget {
         color: p.tint,
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                InkWell(
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
                   onTap: onRename,
+                  borderRadius: BorderRadius.circular(8),
                   child: Padding(
-                    padding: const EdgeInsets.only(top: 6, bottom: 4),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Text(
                       section.name,
                       maxLines: 1,
@@ -878,48 +982,57 @@ class _SectionRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                _CueChip(section: section, onTap: onCue),
-              ],
-            ),
-          ),
-          btn(
-            Icons.remove,
-            section.minutes > 1 ? () => onMinutes(section.minutes - 1) : null,
-            'One minute less',
-          ),
-          Semantics(
-            button: true,
-            label: 'Type minutes',
-            child: GestureDetector(
-              onTap: onCustomMinutes,
-              child: SizedBox(
-                width: 52,
-                height: 40,
-                child: Center(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      '${section.minutes}m',
-                      style: Type.figure(17, p.ink),
+              ),
+              btn(
+                Icons.remove,
+                _next(-1) >= 5 ? () => onSeconds(_next(-1)) : null,
+                'Shorter',
+              ),
+              Semantics(
+                button: true,
+                label: 'Type the length, ${durationLabel(section.seconds)}',
+                child: GestureDetector(
+                  onTap: onType,
+                  child: Container(
+                    width: 62,
+                    height: 40,
+                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: p.link.withValues(alpha: 0.6),
+                        ),
+                      ),
+                    ),
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          clockFloor(section.seconds * 1000),
+                          style: Type.figure(17, p.ink),
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
+              btn(
+                Icons.add,
+                _next(1) <= SessionConfig.maxSectionSeconds
+                    ? () => onSeconds(_next(1))
+                    : null,
+                'Longer',
+              ),
+              const SizedBox(width: 6),
+              btn(Icons.close, onDelete, 'Remove section'),
+            ],
           ),
-          btn(
-            Icons.add,
-            section.minutes < 300 ? () => onMinutes(section.minutes + 1) : null,
-            'One minute more',
-          ),
-          const SizedBox(width: 6),
-          btn(Icons.close, onDelete, 'Remove section'),
+          _CueChip(section: section, onTap: onCue),
         ],
       ),
     );
   }
 }
-
 
 /// Shows a section's start vibration; tap to change it.
 class _CueChip extends StatelessWidget {
@@ -964,10 +1077,10 @@ class _CueChip extends StatelessWidget {
                   cue.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Type.small(p.brand, w: FontWeight.w700),
+                  style: Type.small(p.link, w: FontWeight.w700),
                 ),
               ),
-              Icon(Icons.expand_more, size: 18, color: p.brand),
+              Icon(Icons.expand_more, size: 18, color: p.link),
             ],
           ),
         ),

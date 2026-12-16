@@ -55,21 +55,21 @@ void main() {
   }
 
   test('plan: warnings, checkpoints and clash removal', () {
-    const c = SessionConfig(minutes: 10, checkpoint: 5, warnings: {5, 1});
+    const c = SessionConfig(seconds: 600, checkpoint: 300, warnings: {300, 60});
     final ids = c.plan().map((p) => '${p.atMs ~/ 1000}:${p.cue.id}').toList();
     // 5-min checkpoint collides with the 5-min-left warning and is dropped.
     expect(ids, ['0:go', '300:headsup', '540:lastcall', '600:wrap']);
-    const h = SessionConfig(minutes: 20, checkpoint: -1, warnings: {30});
+    const h = SessionConfig(seconds: 1200, checkpoint: -1, warnings: {1800});
     expect(h.plan().map((p) => p.cue.id), ['go', 'pulse', 'wrap']);
   });
 
   test('sections set the length and add section cues', () {
     const c = SessionConfig(
       checkpoint: 0,
-      warnings: {1},
-      sections: [Section('A', 3), Section('B', 5), Section('C', 2)],
+      warnings: {60},
+      sections: [Section('A', 180), Section('B', 300), Section('C', 120)],
     );
-    expect(c.minutes, 10);
+    expect(c.seconds, 600);
     final ids = c.plan().map((p) => '${p.atMs ~/ 1000}:${p.cue.id}').toList();
     expect(ids, [
       '0:go',
@@ -87,10 +87,10 @@ void main() {
       checkpoint: 0,
       warnings: {},
       sections: [
-        Section('A', 3),
-        Section('B', 3, cue: 'heartbeat'),
-        Section('C', 2, cue: 'silent'),
-        Section('D', 2, cue: 'ladder'),
+        Section('A', 180),
+        Section('B', 180, cue: 'heartbeat'),
+        Section('C', 120, cue: 'silent'),
+        Section('D', 120, cue: 'ladder'),
       ],
     );
     final ids = c.plan().map((p) => '${p.atMs ~/ 1000}:${p.cue.id}').toList();
@@ -104,16 +104,18 @@ void main() {
     ]);
     // Old saved sections without a cue fall back to the default.
     expect(Section.fromJson({'name': 'X', 'minutes': 4}).cue, 'section');
+    // ...and their minutes become seconds.
+    expect(Section.fromJson({'name': 'X', 'minutes': 4}).seconds, 240);
   });
 
   test('config survives a JSON round trip', () {
     const c = SessionConfig(
-      minutes: 7,
-      checkpoint: 2,
-      warnings: {3, 1},
+      seconds: 425,
+      checkpoint: 90,
+      warnings: {180, 45},
       overtimeEverySec: 120,
       countIn: 10,
-      sections: [Section('Intro', 2), Section('Demo', 5)],
+      sections: [Section('Intro', 75), Section('Demo', 300)],
       volumeControl: false,
       dnd: true,
     );
@@ -129,8 +131,82 @@ void main() {
     expect(SessionConfig.fromJson({}).overtimeEverySec, 30);
   });
 
+  test('settings saved in minutes (1.9 and earlier) load as seconds', () {
+    final c = SessionConfig.fromJson({
+      'minutes': 20,
+      'checkpoint': 5,
+      'warnings': [5, 1],
+      'sections': [
+        {'name': 'A', 'minutes': 8},
+      ],
+    });
+    expect(c.baseSeconds, 1200);
+    expect(c.checkpoint, 300);
+    expect(c.warnings, {300, 60});
+    expect(c.sections.single.seconds, 480);
+    expect(
+      SessionConfig.fromJson({'minutes': 20, 'checkpoint': -1}).checkpoint,
+      -1,
+    );
+  });
+
+  test('seconds: short talks, 30 s warnings and second-level lengths', () {
+    const c = SessionConfig(seconds: 150, checkpoint: 30, warnings: {60, 30});
+    final ids = c.plan().map((p) => '${p.atMs ~/ 1000}:${p.cue.id}').toList();
+    expect(ids, [
+      '0:go',
+      '30:pulse',
+      '60:pulse',
+      '90:lastcall',
+      '120:headsup',
+      '150:wrap',
+    ]);
+    expect(durationLabel(150), '2 min 30 s');
+    expect(durationLabel(45), '45 s');
+    expect(durationLabel(5400), '1 h 30 min');
+    expect(shortDuration(30), '30 s');
+    expect(shortDuration(300), '5 min');
+    expect(shortDuration(150), '2:30');
+    expect(shortDuration(5400), '1h 30');
+    expect(
+      const SessionConfig(seconds: 150).copyWith(seconds: 1).seconds,
+      SessionConfig.minSeconds,
+    );
+  });
+
+  test('every theme keeps text readable (WCAG 4.5:1)', () {
+    for (final b in Brightness.values) {
+      for (final a in Accent.all) {
+        final p = palFor(b, a);
+        final where = '${a.name} ${b.name}';
+        for (final bg in [p.paper, p.tint, p.raised]) {
+          expect(contrast(p.ink, bg), greaterThanOrEqualTo(4.5), reason: where);
+          expect(
+            contrast(p.grey, bg),
+            greaterThanOrEqualTo(4.5),
+            reason: where,
+          );
+          expect(
+            contrast(p.link, bg),
+            greaterThanOrEqualTo(4.5),
+            reason: where,
+          );
+        }
+        expect(
+          contrast(p.onBrand, p.brand),
+          greaterThanOrEqualTo(4.5),
+          reason: where,
+        );
+      }
+    }
+  });
+
   test('long talks, custom warnings and checkpoints', () {
-    const c = SessionConfig(minutes: 150, checkpoint: 25, warnings: {30, 15});
+    const c = SessionConfig(
+      seconds: 9000,
+      checkpoint: 1500,
+      warnings: {1800, 900},
+    );
     final ids = c.plan().map((p) => '${p.atMs ~/ 60000}:${p.cue.id}').toList();
     expect(ids, [
       '0:go',
@@ -143,10 +219,9 @@ void main() {
       '135:headsup',
       '150:wrap',
     ]);
-    expect(minutesLabel(150), '2 h 30 min');
-    expect(minutesLabel(45), '45 min');
-    expect(minutesLabel(120), '2 h');
-    expect(c.copyWith(minutes: 9999).minutes, SessionConfig.maxMinutes);
+    expect(durationLabel(9000), '2 h 30 min');
+    expect(durationLabel(7200), '2 h');
+    expect(c.copyWith(seconds: 99999).seconds, SessionConfig.maxSeconds);
   });
 
   test('cue styles: repeat, strength and custom rhythms', () {
@@ -195,7 +270,7 @@ void main() {
     expect(find.text('Save current setup'), findsOneWidget);
     await t.tap(find.text('Lightning talk'));
     await t.pumpAndSettle();
-    expect(talk.config.minutes, 5);
+    expect(talk.config.seconds, 300);
     expect(find.text('Start 5 min talk'), findsOneWidget);
     await t.tap(find.text('Cues').last);
     await t.pumpAndSettle();
@@ -208,15 +283,15 @@ void main() {
   testWidgets('guided setup walks through every step', (t) async {
     await pump(t, const SetupFlow());
     expect(find.text('How long is your talk?'), findsOneWidget);
-    await t.tap(find.text('30'));
+    await t.tap(find.text('30 min'));
     await t.pump();
-    expect(talk.config.minutes, 30);
+    expect(talk.config.seconds, 1800);
     await t.tap(find.text('Next: During the talk'));
     await t.pumpAndSettle();
     expect(find.text('Checkpoints'), findsOneWidget);
     await t.tap(find.text('10 min').first);
     await t.pump();
-    expect(talk.config.checkpoint, 10);
+    expect(talk.config.checkpoint, 600);
     await t.tap(find.text('Next: Start and finish'));
     await t.pumpAndSettle();
     expect(find.text('Count-in'), findsOneWidget);

@@ -43,8 +43,8 @@ Future<String?> askName(
       }
 
       return AlertDialog(
-        backgroundColor: p.paper,
-        surfaceTintColor: p.paper,
+        backgroundColor: p.raised,
+        surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(title, style: Type.head(p.ink).copyWith(fontSize: 20)),
         content: TextField(
@@ -53,7 +53,7 @@ Future<String?> askName(
           maxLength: 28,
           textCapitalization: TextCapitalization.sentences,
           style: Type.body(p.ink),
-          cursorColor: p.brand,
+          cursorColor: p.link,
           onSubmitted: (_) => done(),
           decoration: InputDecoration(
             filled: true,
@@ -73,7 +73,7 @@ Future<String?> askName(
           ),
           TextButton(
             onPressed: done,
-            style: TextButton.styleFrom(foregroundColor: p.brand),
+            style: TextButton.styleFrom(foregroundColor: p.link),
             child: const Text(
               'Save',
               style: TextStyle(fontWeight: FontWeight.w700),
@@ -95,7 +95,7 @@ Future<String?> pickSectionCue(
   final p = context.pal;
   return showModalBottomSheet<String>(
     context: context,
-    backgroundColor: p.paper,
+    backgroundColor: p.raised,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -246,12 +246,16 @@ class Chips<V> extends StatelessWidget {
   final String? customLabel;
   final bool customSelected;
   final VoidCallback? onCustom;
+
+  /// Values that are chosen but have no effect: drawn struck through.
+  final bool Function(V)? dimmed;
   const Chips({
     super.key,
     required this.values,
     required this.label,
     required this.selected,
     required this.onTap,
+    this.dimmed,
     this.customLabel,
     this.customSelected = false,
     this.onCustom,
@@ -276,6 +280,7 @@ class Chips<V> extends StatelessWidget {
                 child: _Chip(
                   label: label(v),
                   on: selected(v),
+                  struck: dimmed?.call(v) ?? false,
                   onTap: () => onTap(v),
                 ),
               ),
@@ -299,19 +304,23 @@ class Chips<V> extends StatelessWidget {
 class _Chip extends StatelessWidget {
   final String label;
   final bool on;
+  final bool struck;
   final IconData? icon;
   final VoidCallback onTap;
   const _Chip({
     required this.label,
     required this.on,
     required this.onTap,
+    this.struck = false,
     this.icon,
   });
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final fg = on ? p.onBrand : p.ink;
+    // A chosen value with no effect is outlined, not filled, and struck out.
+    final fill = on && !struck;
+    final fg = fill ? p.onBrand : (struck ? p.grey : p.ink);
     return Semantics(
       button: true,
       selected: on,
@@ -327,8 +336,9 @@ class _Chip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 4),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: on ? p.brand : p.tint,
+            color: fill ? p.brand : p.tint,
             borderRadius: _radius,
+            border: on && struck ? Border.all(color: p.grey, width: 1.5) : null,
           ),
           child: FittedBox(
             fit: BoxFit.scaleDown,
@@ -344,6 +354,9 @@ class _Chip extends StatelessWidget {
                   maxLines: 1,
                   style: Type.small(fg, w: FontWeight.w700).copyWith(
                     fontSize: 15,
+                    decoration: struck ? TextDecoration.lineThrough : null,
+                    decorationColor: fg,
+                    decorationThickness: 2,
                   ),
                 ),
               ],
@@ -409,117 +422,90 @@ class SwitchRow extends StatelessWidget {
   }
 }
 
-/// Asks for a whole number, e.g. a custom number of minutes.
-Future<int?> askNumber(
-  BuildContext context, {
-  required String title,
-  required String unit,
-  int? initial,
-  int min = 1,
-  int max = 600,
-}) {
-  final p = context.pal;
-  final ctrl = TextEditingController(text: initial?.toString() ?? '');
-  return showDialog<int>(
-    context: context,
-    builder: (context) {
-      String? error;
-      return StatefulBuilder(
-        builder: (context, setDialog) {
-          void done() {
-            final v = int.tryParse(ctrl.text.trim());
-            if (v == null || v < min || v > max) {
-              setDialog(() => error = 'Enter $min to $max');
-              return;
-            }
-            Navigator.of(context).pop(v);
-          }
-
-          return AlertDialog(
-            backgroundColor: p.paper,
-            shape: const RoundedRectangleBorder(
-              borderRadius: BorderRadius.all(Radius.circular(20)),
-            ),
-            title: Text(title, style: Type.head(p.ink).copyWith(fontSize: 20)),
-            content: TextField(
-              controller: ctrl,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              style: Type.figure(28, p.ink),
-              onSubmitted: (_) => done(),
-              decoration: InputDecoration(
-                suffixText: unit,
-                suffixStyle: Type.head(p.grey),
-                errorText: error,
-                filled: true,
-                fillColor: p.tint,
-                border: const OutlineInputBorder(
-                  borderSide: BorderSide.none,
-                  borderRadius: _radius,
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Cancel'),
-              ),
-              TextButton(
-                onPressed: done,
-                child: const Text(
-                  'Set',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
-          );
-        },
-      );
-    },
-  );
-}
-
-/// Asks for a length in hours and minutes. Returns total minutes.
+/// Asks for a length as hours (optional), minutes and seconds.
+/// Returns the total in seconds, or null if cancelled.
 Future<int?> askDuration(
   BuildContext context, {
   required String title,
-  required int initial,
-  int max = 600,
+  int? initial,
+  int min = 1,
+  int max = 36000,
+  bool hours = false,
 }) {
   final p = context.pal;
-  final hCtrl = TextEditingController(text: '${initial ~/ 60}');
-  final mCtrl = TextEditingController(text: '${initial % 60}');
+  final init = initial ?? 0;
+  String f(int v) => initial == null || v == 0 ? '' : '$v';
+  final hCtrl = TextEditingController(text: f(init ~/ 3600));
+  final mCtrl = TextEditingController(
+    text: f(hours ? (init % 3600) ~/ 60 : init ~/ 60),
+  );
+  final sCtrl = TextEditingController(text: f(init % 60));
   return showDialog<int>(
     context: context,
     builder: (context) {
       String? error;
       return StatefulBuilder(
         builder: (context, setDialog) {
+          int read(TextEditingController c) => int.tryParse(c.text.trim()) ?? 0;
           void done() {
-            final h = int.tryParse(hCtrl.text.trim()) ?? 0;
-            final m = int.tryParse(mCtrl.text.trim()) ?? 0;
-            final total = h * 60 + m;
-            if (total < 1 || total > max) {
-              setDialog(() => error = 'Between 1 min and ${max ~/ 60} h');
+            final total =
+                (hours ? read(hCtrl) * 3600 : 0) +
+                read(mCtrl) * 60 +
+                read(sCtrl);
+            if (total < min || total > max) {
+              setDialog(
+                () => error =
+                    'Between ${durationLabel(min)} and ${durationLabel(max)}',
+              );
               return;
             }
             Navigator.of(context).pop(total);
           }
 
-          InputDecoration deco(String unit) => InputDecoration(
-            suffixText: unit,
-            suffixStyle: Type.head(p.grey),
-            filled: true,
-            fillColor: p.tint,
-            border: const OutlineInputBorder(
-              borderSide: BorderSide.none,
-              borderRadius: _radius,
+          Widget field(
+            TextEditingController c,
+            String unit, {
+            bool focus = false,
+            bool last = false,
+          }) => Expanded(
+            child: TextField(
+              controller: c,
+              autofocus: focus,
+              keyboardType: TextInputType.number,
+              textInputAction: last
+                  ? TextInputAction.done
+                  : TextInputAction.next,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(3),
+              ],
+              textAlign: TextAlign.center,
+              style: Type.figure(26, p.ink),
+              cursorColor: p.link,
+              onSubmitted: last ? (_) => done() : null,
+              decoration: InputDecoration(
+                hintText: '0',
+                hintStyle: Type.figure(26, p.grey.withValues(alpha: 0.5)),
+                helperText: unit,
+                helperStyle: Type.small(p.grey, w: FontWeight.w600),
+                filled: true,
+                fillColor: p.tint,
+                contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                border: const OutlineInputBorder(
+                  borderSide: BorderSide.none,
+                  borderRadius: _radius,
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderSide: BorderSide(color: p.link, width: 2),
+                  borderRadius: _radius,
+                ),
+              ),
             ),
           );
 
           return AlertDialog(
-            backgroundColor: p.paper,
+            backgroundColor: p.raised,
+            surfaceTintColor: Colors.transparent,
             shape: const RoundedRectangleBorder(
               borderRadius: BorderRadius.all(Radius.circular(20)),
             ),
@@ -529,37 +515,20 @@ Future<int?> askDuration(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: TextField(
-                        controller: hCtrl,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        style: Type.figure(28, p.ink),
-                        decoration: deco('h'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: mCtrl,
-                        autofocus: true,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        style: Type.figure(28, p.ink),
-                        onSubmitted: (_) => done(),
-                        decoration: deco('min'),
-                      ),
-                    ),
+                    if (hours) ...[
+                      field(hCtrl, 'hours'),
+                      const SizedBox(width: 8),
+                    ],
+                    field(mCtrl, 'minutes', focus: true),
+                    const SizedBox(width: 8),
+                    field(sCtrl, 'seconds', last: true),
                   ],
                 ),
                 if (error != null) ...[
                   const SizedBox(height: 8),
-                  Text(error!, style: Type.small(p.red)),
+                  Text(error!, style: Type.small(p.red, w: FontWeight.w600)),
                 ],
               ],
             ),
@@ -568,8 +537,13 @@ Future<int?> askDuration(
                 onPressed: () => Navigator.of(context).pop(),
                 child: const Text('Cancel'),
               ),
-              TextButton(
+              FilledButton(
                 onPressed: done,
+                style: FilledButton.styleFrom(
+                  backgroundColor: p.brand,
+                  foregroundColor: p.onBrand,
+                  shape: const RoundedRectangleBorder(borderRadius: _radius),
+                ),
                 child: const Text(
                   'Set',
                   style: TextStyle(fontWeight: FontWeight.w700),
@@ -643,24 +617,21 @@ class _PermissionListState extends State<PermissionList>
         _PermissionRow(
           icon: Icons.notifications_active_outlined,
           title: 'Notifications',
-          hint:
-              'Keeps the timer alive with the screen off and puts a countdown on your lock screen.',
+          hint: 'Keeps the timer alive with the screen off and puts a countdown on your lock screen.',
           ok: perm.notifications,
           onFix: () => _ask(Engine.requestNotifications),
         ),
         _PermissionRow(
           icon: Icons.battery_charging_full_outlined,
           title: 'No battery limits',
-          hint:
-              'Stops the phone from putting Tactus to sleep during a long talk.',
+          hint: 'Stops the phone from putting Tactus to sleep during a long talk.',
           ok: perm.battery,
           onFix: () => _ask(Engine.requestBattery),
         ),
         _PermissionRow(
           icon: Icons.do_not_disturb_on_outlined,
           title: 'Do Not Disturb access',
-          hint:
-              'Optional. Lets Tactus silence calls and messages while you talk. Find Tactus in the list and switch it on.',
+          hint: 'Optional. Lets Tactus silence calls and messages while you talk. Find Tactus in the list and switch it on.',
           ok: perm.dnd,
           onFix: () => _ask(Engine.requestDnd),
         ),
@@ -695,7 +666,7 @@ class _PermissionRow extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Icon(icon, color: p.brand, size: 22),
+            child: Icon(icon, color: p.link, size: 22),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -717,9 +688,9 @@ class _PermissionRow extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.check_circle, size: 18, color: p.brand),
+                  Icon(Icons.check_circle, size: 18, color: p.link),
                   const SizedBox(width: 4),
-                  Text('On', style: Type.small(p.brand, w: FontWeight.w700)),
+                  Text('On', style: Type.small(p.link, w: FontWeight.w700)),
                 ],
               ),
             )
@@ -874,7 +845,7 @@ class Rhythm extends StatelessWidget {
       builder: (context, _) => RhythmBars(
         segments: cueStyles.segments(cue.id),
         amplitude: cueStyles.amplitude(cue.id),
-        color: color ?? (cue.urgent ? context.pal.red : context.pal.brand),
+        color: color ?? (cue.urgent ? context.pal.red : context.pal.link),
         height: height,
         width: width,
       ),
@@ -983,7 +954,7 @@ class CueRow extends StatelessWidget {
                 child: Text(
                   felt ? 'Again' : 'Feel',
                   style: Type.small(
-                    felt ? p.onBrand : p.brand,
+                    felt ? p.onBrand : p.link,
                     w: FontWeight.w700,
                   ).copyWith(fontSize: 15),
                 ),
@@ -1033,7 +1004,7 @@ class CueSheet extends StatelessWidget {
                         clockFloor(c.atMs),
                         style: Type.figure(
                           22,
-                          done ? p.grey : (c.cue.urgent ? p.red : p.brand),
+                          done ? p.grey : (c.cue.urgent ? p.red : p.link),
                         ),
                       ),
                     ),
@@ -1087,7 +1058,7 @@ class DialStyle {
     rim: p.ink,
     sector: p.tint,
     tick: p.grey,
-    mark: p.brand,
+    mark: p.link,
     urgent: p.red,
     hand: p.red,
     hole: p.paper,
@@ -1196,14 +1167,19 @@ class _DialPainter extends CustomPainter {
     );
 
     // Minute ticks; fewer on small dials so they don't turn into a blur.
-    final minutes = total ~/ 60000;
+    // Under three minutes, ticks mark every 10 seconds instead.
+    final short = total < 180000;
+    final unit = short ? 10000 : 60000;
+    final count = total ~/ unit;
     final small = k < 0.6;
-    final step = minutes <= 30
+    final step = short
+        ? (small ? 3 : 1)
+        : count <= 30
         ? (small ? 5 : 1)
-        : (minutes <= 90 ? (small ? 15 : 5) : (small ? 30 : 10));
-    for (var m = 0; m < minutes; m += step) {
-      final a = _angle(m * 60000);
-      final major = step == 1 && m % 5 == 0;
+        : (count <= 90 ? (small ? 15 : 5) : (small ? 30 : 10));
+    for (var m = 0; m < count; m += step) {
+      final a = _angle(m * unit);
+      final major = step == 1 && m % (short ? 6 : 5) == 0;
       canvas.drawLine(
         at(a, r - (major ? 14 : 9) * k),
         at(a, r - 3 * k),
@@ -1300,7 +1276,7 @@ class BigButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final bg = background ?? (soft ? p.tint : p.brand);
-    final fg = foreground ?? (soft ? p.brand : p.onBrand);
+    final fg = foreground ?? (soft ? p.link : p.onBrand);
     return SizedBox(
       height: 58,
       width: double.infinity,
