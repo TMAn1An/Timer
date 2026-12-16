@@ -151,7 +151,16 @@ flutter build apk --release
 # -> build/app/outputs/flutter-apk/app-release.apk
 ```
 
-Download the APK from [`release/`](release/) (`Tactus-1.9.0.apk`). It is signed with the debug key,
-so it is fine for sideloading but needs your own signing key before going to the Play Store.
+Download the APK from [`release/`](release/) (`Tactus-1.9.0.apk`).
+
+**Signing:** every build is signed with one fixed key committed in the repo,
+`android/app/tactus-dev.jks` (alias `tactus`, password `tactus-dev`), so a new APK
+installs over the previous one whichever machine built it. It is a sideload
+key: anyone with the repo can sign with it. For the Play Store, use a private
+key kept outside the repo.
+
+Builds up to 1.8.0 were signed with each build machine's own debug key. To move
+from one of those to 1.9.0, uninstall the old app once (settings and presets
+are lost that one time); later updates install over the top.
 
 Requires Android 7.0+ (API 24). Built with Flutter 3.50.

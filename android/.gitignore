@@ -12,3 +12,7 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# Shared sideload signing key, committed on purpose so every build can
+# install over the previous one. Not for the Play Store.
+!app/tactus-dev.jks

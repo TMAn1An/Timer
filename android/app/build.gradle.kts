@@ -29,11 +29,25 @@ android {
         versionName = flutter.versionName
     }
 
+    // One fixed key for every build, committed in the repo (tactus-dev.jks),
+    // so a new APK always installs over the previous one, whichever machine
+    // built it. It is a sideload key: anyone with the repo can sign with it.
+    // For the Play Store, use a private key kept outside the repo.
+    signingConfigs {
+        create("tactusDev") {
+            storeFile = file("tactus-dev.jks")
+            storePassword = "tactus-dev"
+            keyAlias = "tactus"
+            keyPassword = "tactus-dev"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("tactusDev")
+        }
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("tactusDev")
         }
     }
 }
