@@ -456,6 +456,7 @@ class _SetupFlowState extends State<SetupFlow> {
                 cues: plan,
                 style: DialStyle.field(p.brand),
                 sectionStarts: c.sectionStarts,
+                hand: false,
               ),
             ),
             const SizedBox(width: 20),
