@@ -1257,12 +1257,13 @@ class _DialPainter extends CustomPainter {
       at(a + math.pi, r * 0.14),
       at(a, r - 8 * k),
       Paint()
-        ..strokeWidth = w(4)
+        // The hand stays bold on small dials so it reads as a clock.
+        ..strokeWidth = math.max(3, 4 * k)
         ..strokeCap = StrokeCap.round
         ..color = s.hand,
     );
-    canvas.drawCircle(c, 8 * k, Paint()..color = s.hand);
-    canvas.drawCircle(c, 2.5 * k, Paint()..color = s.hole);
+    canvas.drawCircle(c, math.max(5, 8 * k), Paint()..color = s.hand);
+    canvas.drawCircle(c, math.max(1.8, 2.5 * k), Paint()..color = s.hole);
   }
 
   @override

@@ -170,7 +170,6 @@ class TalkTab extends StatelessWidget {
                                       cues: plan,
                                       style: DialStyle.field(p.brand),
                                       sectionStarts: c.sectionStarts,
-                                      hand: false,
                                     ),
                                   ),
                                 ],
