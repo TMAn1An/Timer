@@ -267,6 +267,42 @@ ThemeData buildTheme(Brightness b, [Accent accent = Accent.cobalt]) {
       centerTitle: false,
     ),
     dividerTheme: DividerThemeData(color: p.rule, thickness: 1, space: 1),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: p.paper,
+      surfaceTintColor: p.paper,
+      elevation: 0,
+      height: 68,
+      indicatorColor: p.tint,
+      indicatorShape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(12)),
+      ),
+      iconTheme: WidgetStateProperty.resolveWith(
+        (s) => IconThemeData(
+          color: s.contains(WidgetState.selected) ? p.brand : p.grey,
+        ),
+      ),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (s) => TextStyle(
+          fontFamily: 'Archivo',
+          fontSize: 12.5,
+          fontWeight: s.contains(WidgetState.selected)
+              ? FontWeight.w700
+              : FontWeight.w600,
+          color: s.contains(WidgetState.selected) ? p.ink : p.grey,
+        ),
+      ),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? p.onBrand : p.grey,
+      ),
+      trackColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? p.brand : p.paper,
+      ),
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? p.brand : p.rule,
+      ),
+    ),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: p.ink,
       contentTextStyle: Type.body(p.onInk),

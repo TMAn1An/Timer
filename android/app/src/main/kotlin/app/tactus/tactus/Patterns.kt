@@ -48,8 +48,38 @@ object Patterns {
         "pause" to p(0, 260, amp = 140),
     )
 
-    fun play(context: Context, id: String) {
-        val pattern = all[id] ?: return
+    /** Plays [id], using the user's own version from [custom] when there is one. */
+    fun play(context: Context, id: String, custom: Map<String, Pattern> = emptyMap()) {
+        val pattern = custom[id] ?: all[id] ?: return
+        play(context, pattern)
+    }
+
+    /** Builds a pattern from gap/buzz timings and one amplitude (1-255). */
+    fun of(timings: LongArray, amp: Int): Pattern? {
+        if (timings.size < 2 || timings.any { it < 0 }) return null
+        val a = amp.coerceIn(1, 255)
+        return Pattern(timings, IntArray(timings.size) { i -> if (i % 2 == 0) 0 else a })
+    }
+
+    /** Parses the JSON map sent from Dart: {id: {timings: [...], amp: n}}. */
+    fun parse(json: String?): Map<String, Pattern> {
+        if (json.isNullOrEmpty()) return emptyMap()
+        return try {
+            val o = org.json.JSONObject(json)
+            val out = HashMap<String, Pattern>()
+            for (key in o.keys()) {
+                val e = o.getJSONObject(key)
+                val arr = e.getJSONArray("timings")
+                val t = LongArray(arr.length()) { arr.getLong(it) }
+                of(t, e.optInt("amp", 255))?.let { out[key] = it }
+            }
+            out
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun play(context: Context, pattern: Pattern) {
         val vibrator = vibrator(context) ?: return
         if (!vibrator.hasVibrator()) return
         if (Build.VERSION.SDK_INT >= 26) {
@@ -72,6 +102,13 @@ object Patterns {
             @Suppress("DEPRECATION")
             vibrator.vibrate(pattern.timings, -1)
         }
+    }
+
+    /** Longest steady buzz while tapping in a rhythm. */
+    const val MAX_BUZZ_MS = 4000L
+
+    fun cancel(context: Context) {
+        vibrator(context)?.cancel()
     }
 
     fun hasVibrator(context: Context): Boolean = vibrator(context)?.hasVibrator() == true

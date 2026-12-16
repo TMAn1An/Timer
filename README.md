@@ -25,10 +25,11 @@ One committed colour, used in large flat fields:
   Choices are solid tinted blocks, not outlines.
 - The live screen is a clock face where one turn of the hand is the whole
   talk; every cue is a mark on the rim.
-- Screens carry no helper text. An info icon beside a setting or cue opens
-  its explanation in a bottom sheet.
+- Every setting explains itself in one short line under its name. Nothing is
+  hidden behind an info icon.
+- Whole pages scroll; there is no fixed header taking half the screen.
 
-**Themes:** the palette button on the setup screen opens Appearance. Choose
+**Themes:** Settings → Colour and mode opens Appearance. Choose
 System, Light or Dark, and a main colour. **Classic:** Cobalt, Forest, Teal,
 Plum, Graphite. **Soft:** Rose, Mauve, Lavender, Sage, which are dusty tones on a
 warm off-white paper.
@@ -53,21 +54,39 @@ through fabric.
 | Heads-up | three firm beats | A warning: N minutes left |
 | Last call | one long, two short | One minute left |
 | Time's up | three long buzzes | Time is over |
-| Overtime | two long buzzes, repeating | Every 30 s while running over |
+| Overtime | two long buzzes, repeating | While running over (every 30 s by default) |
+
+These are the defaults. In the **Cues** tab every cue can be changed: pick one
+of 13 rhythms or tap in your own, choose Light, Medium or Strong, and play it
+once, twice or three times. Each change is felt as you make it, and the editor
+warns when two cues would feel the same.
 
 Cues are sent with *alarm* vibration attributes, so they come through in
 silent mode and Do Not Disturb.
 
 ## Using it
 
-1. **First run:** a four-step guide. Feel each cue, then run a 30-second demo
-   talk with the phone in your pocket.
-2. **Set up:** talk length, checkpoints, warnings, count-in and overtime nudges.
-   The plan preview shows every cue on a timeline before you start. Settings
-   are remembered.
+The app has four tabs on a bottom bar: **Talk**, **Presets**, **Cues** and
+**Settings**.
+
+1. **First run:** a four-step guide. Feel each cue, allow what keeps the timer
+   reliable (the system notification prompt, no battery limits, and optional
+   Do Not Disturb access), then run a 30-second practice talk in your pocket.
+2. **Set up, one step at a time:** Length and sections → During the talk
+   (checkpoints, time-left warnings) → Start and finish (count-in, overtime,
+   volume buttons, Do Not Disturb) → Review the cue sheet. Back and Next move
+   between steps; every change is saved at once. The Talk tab shows a summary
+   card per step, so one setting can be changed without walking the whole flow.
 3. **Present:** press Start, pocket the phone during the count-in, lock the screen.
-   A lock-screen notification shows a live countdown. Ending a session needs a
-   press-and-hold, so a pocket brush can't stop it.
+   A lock-screen notification shows a live countdown with a Pause/Resume button.
+   Ending a session needs a press-and-hold, so a pocket brush can't stop it.
+   If a permission is missing, Start says so first and offers to fix it.
+
+**Nothing is a fixed list.** Talks run up to 10 hours (quick picks up to 2 h,
+or *Other* for any hours and minutes; holding + or − speeds up to 5-minute
+steps). Checkpoints can be every any number of minutes, warnings can be added
+at any time left (e.g. 30 and 15 min for a long session), count-in goes up to
+30 s and overtime nudges can repeat every 30 s to 5 min.
 
 ## Features
 
@@ -81,11 +100,17 @@ silent mode and Do Not Disturb.
 - **Presets:** save the current setup under a name and load it with one tap
   from the bookmark button. Three starters are included (Lightning talk,
   Class presentation, Conference talk) and can be deleted.
-- **Volume-button control:** press volume down twice quickly to pause or
-  resume without taking the phone out. It uses a media session with a remote
-  volume provider, so on most phones it also works with the screen locked.
-  While a talk runs, the volume buttons control Tactus instead of the
+- **Volume-button control:** press either volume button twice quickly to
+  pause or resume without taking the phone out. It uses a media session with a
+  remote volume provider, so on most phones it also works with the screen
+  locked. While a talk runs, the volume buttons control Tactus instead of the
   volume. It can be turned off in setup.
+- **Do Not Disturb during talks:** optional. Tactus switches the phone to
+  *Alarms only* when the talk starts (cues still come through) and puts back
+  whatever was on before when it ends.
+- **Reliability checks:** Settings lists notifications, battery optimisation
+  and Do Not Disturb access with an Allow button for each, and re-checks when
+  you come back from the system screen.
 
 ## Architecture
 
@@ -94,15 +119,19 @@ lib/
   settings.dart          Saved appearance choices (colour, light/dark)
   main.dart              App entry, routes to onboarding or setup, re-attaches to a running session
   theme.dart             Day and night palettes (paper, ink, grey, signal red) and the type scale
-  cues.dart              The cue vocabulary (names, meaning, rhythm) mirrored from Kotlin
-  engine.dart            SessionConfig + cue planner, and the MethodChannel to the native engine
-  screens/               onboarding, setup, session, cue library
-  widgets/common.dart    Clock dial, cue sheet, segmented controls, rhythm bars, hold-to-confirm
+  cues.dart              The cue vocabulary, rhythm shapes, and the user's saved cue styles
+  engine.dart            SessionConfig + cue planner, the shared talk setup, and the MethodChannel
+  screens/home.dart      Bottom-bar shell, Talk overview tab, Settings tab
+  screens/setup.dart     The four-step guided setup
+  screens/library.dart   Cues tab, cue editor and tap-your-own recorder
+  screens/presets.dart   Presets tab
+  screens/               onboarding, session (live screen), appearance
+  widgets/common.dart    Clock dial, cue sheet, chips, permission list, rhythm bars, hold-to-confirm
 assets/fonts/            Archivo (SIL Open Font License)
 android/app/src/main/kotlin/app/tactus/tactus/
-  CueService.kt          Foreground service: owns the clock, fires cues, holds a partial wake lock
-  Patterns.kt            Vibration waveforms (alarm usage)
-  MainActivity.kt        MethodChannel "tactus/engine"
+  CueService.kt          Foreground service: owns the clock, fires cues, wake lock, volume keys, DND
+  Patterns.kt            Default vibration waveforms (alarm usage); plays the user's own versions
+  MainActivity.kt        MethodChannel "tactus/engine", permission checks and prompts
 ```
 
 The timer lives in a native **foreground service**, not in Dart. Android
@@ -122,7 +151,7 @@ flutter build apk --release
 # -> build/app/outputs/flutter-apk/app-release.apk
 ```
 
-Download the APK from [`release/`](release/) (`Tactus-1.8.0.apk`). It is signed with the debug key,
+Download the APK from [`release/`](release/) (`Tactus-1.9.0.apk`). It is signed with the debug key,
 so it is fine for sideloading but needs your own signing key before going to the Play Store.
 
 Requires Android 7.0+ (API 24). Built with Flutter 3.50.

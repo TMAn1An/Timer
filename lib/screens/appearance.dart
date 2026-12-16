@@ -48,7 +48,7 @@ class AppearanceScreen extends StatelessWidget {
               const SizedBox(height: 28),
               const FieldLabel(
                 'Colour',
-                info: 'The main colour of the app and of the live screen while you are on time. Soft themes also warm the background. Red is kept for the last minute and overtime in every theme, so it always means hurry.',
+                hint: 'Red is kept for the last minute, so it always means hurry.',
               ),
               _SwatchRow(label: 'Classic', accents: Accent.classic),
               const SizedBox(height: 18),
@@ -56,7 +56,7 @@ class AppearanceScreen extends StatelessWidget {
               const SizedBox(height: 28),
               const FieldLabel(
                 'App icon',
-                info: 'Match colour gives the home-screen icon the colour you picked above. The icon shape always follows your launcher. On Android 13 and later, turn on Themed icons in your wallpaper settings and the icon takes on your phone\u2019s colours instead. Some launchers take a few seconds to show a changed icon.',
+                hint: 'The home-screen icon can take the colour above. Some launchers need a few seconds.',
               ),
               Segments<bool>(
                 values: const [false, true],

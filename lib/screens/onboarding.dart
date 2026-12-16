@@ -8,7 +8,8 @@ import '../engine.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-/// Four short steps: what it is, feel the cues, a pocket test, stage tips.
+/// Four short steps: what it is, feel the cues, what the phone must allow,
+/// and a pocket test.
 class OnboardingScreen extends StatefulWidget {
   final bool replay;
   final VoidCallback? onDone;
@@ -61,17 +62,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            Row(
-              children: [
-                for (var i = 0; i < _count; i++)
-                  Expanded(
-                    child: Container(
-                      height: 4,
-                      margin: EdgeInsets.only(right: i < _count - 1 ? 4 : 0),
-                      color: i <= _page ? p.brand : p.tint,
-                    ),
-                  ),
-              ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+              child: StepBar(count: _count, current: _page),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 6, 8, 0),
@@ -100,8 +93,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     felt: _felt,
                     onFelt: (id) => setState(() => _felt.add(id)),
                   ),
+                  const _Reliability(),
                   const _PocketTest(),
-                  const _Tips(),
                 ],
               ),
             ),
@@ -302,53 +295,41 @@ class _PocketTestState extends State<_PocketTest> {
   }
 }
 
-class _Tips extends StatelessWidget {
-  const _Tips();
+/// Asks for what keeps the timer running in a pocket. Opening this page
+/// shows the system notification prompt straight away.
+class _Reliability extends StatelessWidget {
+  const _Reliability();
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    Widget tip(IconData icon, String t, String b) => Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(16, 8, 6, 8),
-      decoration: BoxDecoration(
-        color: p.tint,
-        borderRadius: BorderRadius.circular(14),
-      ),
+    Widget tip(IconData icon, String t) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: p.brand, size: 22),
-          const SizedBox(width: 14),
-          Expanded(child: Text(t, style: Type.head(p.ink))),
-          InfoDot(t, b),
+          Icon(icon, color: p.brand, size: 20),
+          const SizedBox(width: 12),
+          Expanded(child: Text(t, style: Type.body(p.ink))),
         ],
       ),
     );
     return _Page(
-      title: 'Before you present.',
-      body: 'Three things that make it reliable.',
+      title: 'Make it reliable.',
+      body:
+          'Phones put apps to sleep to save battery. Allow these so your cues arrive on time, even in a long talk.',
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          tip(
-            Icons.notifications_active_outlined,
-            'Allow the notification',
-            'It keeps the timer running while the screen is off, and puts a countdown on your lock screen.',
-          ),
+          const PermissionList(promptOnShow: true),
+          const SizedBox(height: 14),
           tip(
             Icons.volume_off_outlined,
-            'Silent mode is fine',
-            'Cues are sent as alarm vibrations, so they come through when the phone is muted.',
+            'Silent mode is fine. Cues are sent as alarm vibrations.',
           ),
           tip(
             Icons.back_hand_outlined,
-            'Keep the phone against you',
-            'A front pocket or your hand works best. A loose jacket or a bag softens the cues.',
-          ),
-          const SizedBox(height: 14),
-          BigButton(
-            'Allow notifications',
-            soft: true,
-            onPressed: Engine.requestNotifications,
+            'Keep the phone against you: a front pocket or your hand.',
           ),
         ],
       ),
