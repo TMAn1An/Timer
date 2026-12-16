@@ -1114,6 +1114,9 @@ class ClockDial extends StatelessWidget {
 
   /// Section start times; drawn as an inner ring split into arcs.
   final List<int> sectionStarts;
+
+  /// Draw the hand. Off for static previews of a talk not yet started.
+  final bool hand;
   const ClockDial({
     super.key,
     required this.totalMs,
@@ -1122,6 +1125,7 @@ class ClockDial extends StatelessWidget {
     this.style,
     this.center,
     this.sectionStarts = const [],
+    this.hand = true,
   });
 
   @override
@@ -1135,6 +1139,7 @@ class ClockDial extends StatelessWidget {
           cues,
           style ?? DialStyle.paper(context.pal),
           sectionStarts,
+          hand,
         ),
         child: center == null ? null : Center(child: center),
       ),
@@ -1148,14 +1153,26 @@ class _DialPainter extends CustomPainter {
   final List<PlannedCue> cues;
   final DialStyle s;
   final List<int> sections;
-  _DialPainter(this.total, this.elapsed, this.cues, this.s, this.sections);
+  final bool hand;
+  _DialPainter(
+    this.total,
+    this.elapsed,
+    this.cues,
+    this.s,
+    this.sections,
+    this.hand,
+  );
 
   double _angle(int ms) => -math.pi / 2 + 2 * math.pi * (ms / total);
 
   @override
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero);
-    final r = size.shortestSide / 2 - 3;
+    // Every length below was designed for a dial of radius 150 and is
+    // scaled with k, so small previews keep the same proportions.
+    final k = (size.shortestSide / 2) / 150;
+    final r = size.shortestSide / 2 - 3 * k;
+    double w(double v) => math.max(1, v * k); // stroke widths
     Offset at(double a, double rad) =>
         c + Offset(math.cos(a) * rad, math.sin(a) * rad);
 
@@ -1174,20 +1191,24 @@ class _DialPainter extends CustomPainter {
       r,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
+        ..strokeWidth = w(3)
         ..color = s.rim,
     );
 
+    // Minute ticks; fewer on small dials so they don't turn into a blur.
     final minutes = total ~/ 60000;
-    final step = minutes <= 30 ? 1 : (minutes <= 90 ? 5 : 10);
+    final small = k < 0.6;
+    final step = minutes <= 30
+        ? (small ? 5 : 1)
+        : (minutes <= 90 ? (small ? 15 : 5) : (small ? 30 : 10));
     for (var m = 0; m < minutes; m += step) {
       final a = _angle(m * 60000);
       final major = step == 1 && m % 5 == 0;
       canvas.drawLine(
-        at(a, r - (major ? 14 : 9)),
-        at(a, r - 3),
+        at(a, r - (major ? 14 : 9) * k),
+        at(a, r - 3 * k),
         Paint()
-          ..strokeWidth = major ? 2.5 : 1.5
+          ..strokeWidth = w(major ? 2.5 : 1.5)
           ..color = s.tick,
       );
     }
@@ -1196,10 +1217,10 @@ class _DialPainter extends CustomPainter {
       final a = _angle(q.atMs);
       final pulse = q.cue.id == 'pulse';
       canvas.drawLine(
-        at(a, r - (pulse ? 34 : (q.cue.urgent ? 48 : 42))),
-        at(a, r - 18),
+        at(a, r - (pulse ? 34 : (q.cue.urgent ? 48 : 42)) * k),
+        at(a, r - 18 * k),
         Paint()
-          ..strokeWidth = pulse ? 4 : 7
+          ..strokeWidth = w(pulse ? 4 : 7)
           ..strokeCap = StrokeCap.round
           ..color = q.cue.urgent ? s.urgent : s.mark,
       );
@@ -1207,11 +1228,11 @@ class _DialPainter extends CustomPainter {
 
     // Sections: an inner ring of arcs, the current one solid.
     if (sections.length > 1) {
-      final rr = r - 62;
+      final rr = r - 62 * k;
       for (var i = 0; i < sections.length; i++) {
         final from = sections[i];
         final to = i + 1 < sections.length ? sections[i + 1] : total;
-        final current = elapsed >= from && elapsed < to;
+        final current = hand && elapsed >= from && elapsed < to;
         const gap = 0.06;
         final a0 = _angle(from) + gap / 2;
         final sweep = 2 * math.pi * ((to - from) / total) - gap;
@@ -1224,29 +1245,32 @@ class _DialPainter extends CustomPainter {
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeCap = StrokeCap.round
-            ..strokeWidth = current ? 6 : 3
+            ..strokeWidth = w(current ? 6 : 3)
             ..color = current ? s.mark : s.tick,
         );
       }
     }
 
-    if (elapsed < 0) return; // count-in: a number sits in the middle
+    if (!hand || elapsed < 0) return; // count-in: a number sits in the middle
     final a = _angle(elapsed.clamp(0, total));
     canvas.drawLine(
       at(a + math.pi, r * 0.14),
-      at(a, r - 8),
+      at(a, r - 8 * k),
       Paint()
-        ..strokeWidth = 4
+        // The hand stays bold on small dials so it reads as a clock.
+        ..strokeWidth = math.max(3, 4 * k)
         ..strokeCap = StrokeCap.round
         ..color = s.hand,
     );
-    canvas.drawCircle(c, 8, Paint()..color = s.hand);
-    canvas.drawCircle(c, 2.5, Paint()..color = s.hole);
+    canvas.drawCircle(c, math.max(5, 8 * k), Paint()..color = s.hand);
+    canvas.drawCircle(c, math.max(1.8, 2.5 * k), Paint()..color = s.hole);
   }
 
   @override
   bool shouldRepaint(_DialPainter o) =>
       o.elapsed != elapsed ||
+      o.hand != hand ||
+      o.sections != sections ||
       o.total != total ||
       o.cues != cues ||
       o.s.rim != s.rim ||
