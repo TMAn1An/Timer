@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 /// Tactus look: a station timetable. White paper, black type, and signal red
@@ -15,7 +17,16 @@ class Pal extends ThemeExtension<Pal> {
   final Color onBrand;
   final Color dusk; // paused field
 
+  /// Brand-coloured text and icons on paper or tint (links, text buttons).
+  /// Lighter than [brand] in dark mode so it stays readable.
+  final Color link;
+
+  /// Dialogs and bottom sheets: a step above the paper.
+  final Color raised;
+
   const Pal({
+    required this.link,
+    required this.raised,
     required this.brand,
     required this.onBrand,
     required this.dusk,
@@ -39,6 +50,8 @@ class Pal extends ThemeExtension<Pal> {
     brand: Color(0xFF2536E8),
     onBrand: Color(0xFFFFFFFF),
     dusk: Color(0xFF2A2C3A),
+    link: Color(0xFF2536E8),
+    raised: Color(0xFFFFFFFF),
   );
 
   static const night = Pal(
@@ -52,6 +65,8 @@ class Pal extends ThemeExtension<Pal> {
     brand: Color(0xFF3346F5),
     onBrand: Color(0xFFFFFFFF),
     dusk: Color(0xFF22242F),
+    link: Color(0xFF9AA4FF),
+    raised: Color(0xFF181A25),
   );
 
   @override
@@ -215,22 +230,53 @@ class Accent {
       all.firstWhere((a) => a.id == id, orElse: () => cobalt);
 }
 
+/// WCAG contrast ratio between two colours (1 to 21).
+double contrast(Color a, Color b) {
+  final la = a.computeLuminance(), lb = b.computeLuminance();
+  return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+}
+
+/// Moves [fg] toward [toward] until it reaches [ratio] against every
+/// colour in [bgs]. Keeps the hue as far as it can.
+Color ensureContrast(
+  Color fg,
+  List<Color> bgs,
+  Color toward, {
+  double ratio = 4.5,
+}) {
+  var c = fg;
+  for (var t = 0.0; t <= 1.0; t += 0.02) {
+    c = Color.lerp(fg, toward, t)!;
+    if (bgs.every((bg) => contrast(c, bg) >= ratio)) return c;
+  }
+  return toward;
+}
+
 Pal palFor(Brightness b, Accent a) {
-  final base = b == Brightness.dark ? Pal.night : Pal.day;
-  final brand = b == Brightness.dark ? a.night : a.day;
-  final paper =
-      (b == Brightness.dark ? a.paperNight : a.paperDay) ?? base.paper;
+  final dark = b == Brightness.dark;
+  final base = dark ? Pal.night : Pal.day;
+  final paper = (dark ? a.paperNight : a.paperDay) ?? base.paper;
+  // Solid fields carry white text, so the brand is deepened where needed
+  // to keep that text readable (4.5:1).
+  final brand = ensureContrast(dark ? a.night : a.day, [
+    base.onBrand,
+  ], Colors.black);
+  final tint = Color.lerp(paper, brand, dark ? 0.2 : 0.09)!;
+  final raised = dark ? Color.lerp(paper, Colors.white, 0.07)! : paper;
+  final light = dark ? Colors.white : Colors.black;
   return Pal(
     paper: paper,
     ink: base.ink,
-    grey: base.grey,
+    grey: ensureContrast(base.grey, [paper, tint, raised], light),
     rule: base.rule,
-    tint: Color.lerp(paper, brand, b == Brightness.dark ? 0.2 : 0.09)!,
+    tint: tint,
     red: base.red,
     onInk: base.onInk,
     brand: brand,
     onBrand: base.onBrand,
     dusk: a.dusk ?? base.dusk,
+    link: ensureContrast(brand, [paper, tint, raised], light),
+    raised: raised,
   );
 }
 
@@ -267,6 +313,35 @@ ThemeData buildTheme(Brightness b, [Accent accent = Accent.cobalt]) {
       centerTitle: false,
     ),
     dividerTheme: DividerThemeData(color: p.rule, thickness: 1, space: 1),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: p.link,
+        textStyle: const TextStyle(
+          fontFamily: 'Archivo',
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: p.raised,
+      surfaceTintColor: Colors.transparent,
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: p.raised,
+      surfaceTintColor: Colors.transparent,
+      modalBackgroundColor: p.raised,
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: p.raised,
+      surfaceTintColor: Colors.transparent,
+      textStyle: Type.body(p.ink),
+    ),
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: p.link,
+      selectionHandleColor: p.link,
+      selectionColor: p.link.withValues(alpha: 0.35),
+    ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: p.paper,
       surfaceTintColor: p.paper,

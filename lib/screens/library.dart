@@ -48,10 +48,7 @@ class CuesScreen extends StatelessWidget {
                 const SizedBox(height: 4),
                 for (final c in sectionCues.where(
                   (c) => c.id != 'silent' && c.id != 'section',
-                )) ...[
-                  CueRow(c),
-                  const Divider(),
-                ],
+                )) ...[CueRow(c), const Divider()],
                 if (cueStyles.anyChanged) ...[
                   const SizedBox(height: 24),
                   BigButton(
@@ -163,8 +160,8 @@ class _FeelButton extends StatelessWidget {
       child: TextButton(
         onPressed: onTap,
         style: TextButton.styleFrom(
-          backgroundColor: p.paper,
-          foregroundColor: p.brand,
+          backgroundColor: p.raised,
+          foregroundColor: p.link,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -207,7 +204,7 @@ class CueEditor extends StatelessWidget {
       builder: (context, _) {
         final s = cueStyles.styleFor(cue.id);
         final twin = _twin(s);
-        final color = cue.urgent ? p.red : p.brand;
+        final color = cue.urgent ? p.red : p.link;
         return Scaffold(
           appBar: AppBar(
             title: Text(cue.name, style: Type.figure(22, p.ink)),
@@ -367,7 +364,7 @@ class _ShapeTile extends StatelessWidget {
               child: Row(
                 children: [
                   if (icon != null) ...[
-                    Icon(icon, size: 20, color: selected ? p.onBrand : p.brand),
+                    Icon(icon, size: 20, color: selected ? p.onBrand : p.link),
                     const SizedBox(width: 10),
                   ],
                   Expanded(
@@ -414,7 +411,7 @@ Future<List<int>?> recordRhythm(BuildContext context, {required Color color}) {
   return showModalBottomSheet<List<int>>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: context.pal.paper,
+    backgroundColor: context.pal.raised,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
@@ -551,12 +548,12 @@ class _RecorderState extends State<_Recorder> {
                 height: 180,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: _down ? widget.color : p.brand.withValues(alpha: 0.12),
+                  color: _down ? widget.color : p.link.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
                   _live >= maxCustomMs ? 'That’s the limit' : 'Hold here',
-                  style: Type.figure(24, _down ? Colors.white : p.brand),
+                  style: Type.figure(24, _down ? Colors.white : p.link),
                 ),
               ),
             ),

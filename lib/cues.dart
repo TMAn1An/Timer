@@ -286,7 +286,8 @@ class CueStyle {
       other.repeat == repeat;
 
   @override
-  int get hashCode => Object.hash(shape, Object.hashAll(custom), strength, repeat);
+  int get hashCode =>
+      Object.hash(shape, Object.hashAll(custom), strength, repeat);
 
   /// The out-of-the-box feel of a cue.
   static CueStyle defaultFor(String id) =>
@@ -299,8 +300,7 @@ class CueStyles extends ChangeNotifier {
 
   bool isCustomisable(String id) => customisableCues.any((c) => c.id == id);
 
-  CueStyle styleFor(String id) =>
-      _styles[id] ?? CueStyle.defaultFor(id);
+  CueStyle styleFor(String id) => _styles[id] ?? CueStyle.defaultFor(id);
 
   bool isChanged(String id) =>
       _styles.containsKey(id) && _styles[id] != CueStyle.defaultFor(id);

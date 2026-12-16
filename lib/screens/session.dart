@@ -17,7 +17,7 @@ Future<void> startTalk(BuildContext context, SessionConfig config) async {
     final go = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: context.pal.paper,
+      backgroundColor: context.pal.raised,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),

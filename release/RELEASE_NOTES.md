@@ -1,5 +1,19 @@
 Tactus helps presenters keep time by feel. Distinct vibration patterns mark your talk's milestones, so the phone stays in your pocket and your eyes stay on the audience.
 
+### New in 1.10.0
+**Set times to the second**
+- Talk length, section lengths, checkpoints, time-left warnings, count-in and overtime nudges all take seconds now. The Other / Add dialogs have hours (where it makes sense), minutes and seconds.
+- Tap the big talk length, or a section's time, to type it.
+- Under a minute, + and − move in 5-second steps.
+- A warning that is as long as the talk or longer is shown struck through, with a note that it is skipped, instead of looking active.
+
+**Easier to read**
+- Every colour theme, light and dark, now meets the WCAG 4.5:1 contrast level for text. Links and buttons such as "Skip to review", Cancel and Set are now readable on dark backgrounds.
+- Dialogs and sheets use a raised surface in dark mode, so they stand out from the page.
+- The section strip no longer cuts off short labels, and each section's vibration name has its own full-width line.
+
+Saved settings and presets from 1.9.0 and earlier are converted automatically.
+
 ### New in 1.9.0
 **A calmer, step-by-step app**
 - Bottom navigation bar with four tabs: Talk, Presets, Cues and Settings.
@@ -30,4 +44,4 @@ Tactus helps presenters keep time by feel. Distinct vibration patterns mark your
 - Talks longer than four hours no longer lose the wake lock.
 
 ### Install
-Download `Tactus-1.9.0.apk` below and open it on an Android phone (Android 7.0 or later). You may need to allow installs from unknown sources. The APK is signed with a development key, so it is for direct install, not the Play Store. Your saved settings and presets carry over from earlier versions.
+Download `Tactus-1.10.0.apk` below and open it on an Android phone (Android 7.0 or later). You may need to allow installs from unknown sources. The APK is signed with a development key, so it is for direct install, not the Play Store. Your saved settings and presets carry over from earlier versions.

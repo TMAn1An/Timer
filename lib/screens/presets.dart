@@ -10,9 +10,8 @@ Future<void> savePreset(BuildContext context, SessionConfig config) async {
   if (name == null) return;
   await presets.add(Preset(name, config));
   if (!context.mounted) return;
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text('Saved “$name”')),
-  );
+  ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text('Saved “$name”')));
 }
 
 /// Saved presets, shared by the tab and the setup flow.
@@ -53,12 +52,12 @@ class PresetStore extends ChangeNotifier {
 
 final presets = PresetStore();
 
-/// One line describing a setup: "20 min · 3 sections · warnings 5, 1 min".
+/// One line describing a setup: "20 min · 3 sections · warn at 5 min, 1 min".
 String describe(SessionConfig c) {
-  final parts = <String>[minutesLabel(c.minutes)];
+  final parts = <String>[durationLabel(c.seconds)];
   if (c.hasSections) parts.add('${c.sections.length} sections');
   final w = c.activeWarnings;
-  if (w.isNotEmpty) parts.add('warn at ${w.join(', ')} min');
+  if (w.isNotEmpty) parts.add('warn at ${w.map(shortDuration).join(', ')}');
   return parts.join(' · ');
 }
 
@@ -81,9 +80,8 @@ class _PresetsTabState extends State<PresetsTab> {
   void _load(Preset p) {
     talk.set(p.config);
     widget.onLoaded();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Loaded “${p.name}”')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Loaded “${p.name}”')));
   }
 
   Future<void> _delete(int i) async {
@@ -208,9 +206,7 @@ class _PresetCard extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.all(6),
                       child: Text(
-                        c.minutes < 60
-                            ? '${c.minutes}'
-                            : '${c.minutes ~/ 60}h${c.minutes % 60 == 0 ? '' : (c.minutes % 60).toString().padLeft(2, '0')}',
+                        shortDuration(c.seconds).replaceAll(' min', ''),
                         style: Type.figure(20, p.onBrand),
                       ),
                     ),
