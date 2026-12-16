@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:flutter/foundation.dart';
+
 import 'cues.dart';
 
 /// A planned cue at a point in talk time.
@@ -50,8 +52,8 @@ class SessionConfig {
   /// Remaining-time warnings, in minutes left.
   final Set<int> warnings;
 
-  /// Vibrate every 30 s after time is up.
-  final bool overtime;
+  /// Seconds between overtime nudges after time is up; 0 = off.
+  final int overtimeEverySec;
 
   /// Seconds between pressing Start and the "Go" tap.
   final int countIn;
@@ -59,23 +61,37 @@ class SessionConfig {
   /// Named parts of the talk. When not empty they set the talk length.
   final List<Section> sections;
 
-  /// Double-press volume down to pause or resume.
+  /// Double-press a volume button to pause or resume.
   final bool volumeControl;
+
+  /// Turn on Do Not Disturb while the talk runs.
+  final bool dnd;
 
   const SessionConfig({
     int minutes = 10,
     this.checkpoint = -1,
     this.warnings = const {2},
-    this.overtime = true,
+    this.overtimeEverySec = 30,
     this.countIn = 5,
     this.sections = const [],
     this.volumeControl = true,
+    this.dnd = false,
   }) : baseMinutes = minutes;
 
-  static const warningChoices = [10, 5, 3, 2, 1];
-  static const checkpointChoices = [0, -1, 1, 2, 5, 10];
-  static const countInChoices = [0, 5, 10];
-  static const overtimeEveryMs = 30000;
+  static const maxMinutes = 600;
+  static const maxSections = 12;
+  static const lengthChoices = [5, 10, 15, 20, 30, 45, 60, 90, 120];
+  static const warningChoices = [1, 2, 3, 5, 10, 15, 30];
+  static const checkpointChoices = [0, -1, 1, 2, 5, 10, 15, 30];
+  static const countInChoices = [0, 3, 5, 10, 15, 30];
+  static const overtimeChoices = [0, 30, 60, 120, 300];
+
+  bool get overtime => overtimeEverySec > 0;
+
+  /// Warnings that fit inside the talk, longest first.
+  List<int> get activeWarnings =>
+      (warnings.where((m) => m > 0 && m < minutes).toList()
+        ..sort((a, b) => b.compareTo(a)));
 
   bool get hasSections => sections.isNotEmpty;
 
@@ -110,18 +126,20 @@ class SessionConfig {
     int? minutes,
     int? checkpoint,
     Set<int>? warnings,
-    bool? overtime,
+    int? overtimeEverySec,
     int? countIn,
     List<Section>? sections,
     bool? volumeControl,
+    bool? dnd,
   }) => SessionConfig(
-    minutes: minutes ?? baseMinutes,
+    minutes: (minutes ?? baseMinutes).clamp(1, maxMinutes),
     checkpoint: checkpoint ?? this.checkpoint,
     warnings: warnings ?? this.warnings,
-    overtime: overtime ?? this.overtime,
+    overtimeEverySec: overtimeEverySec ?? this.overtimeEverySec,
     countIn: countIn ?? this.countIn,
     sections: sections ?? this.sections,
     volumeControl: volumeControl ?? this.volumeControl,
+    dnd: dnd ?? this.dnd,
   );
 
   /// Builds the ordered cue list. Warnings and time-up always win. A section
@@ -168,10 +186,11 @@ class SessionConfig {
     'minutes': baseMinutes,
     'checkpoint': checkpoint,
     'warnings': warnings.toList(),
-    'overtime': overtime,
+    'overtimeEverySec': overtimeEverySec,
     'countIn': countIn,
     'sections': sections.map((s) => s.toJson()).toList(),
     'volumeControl': volumeControl,
+    'dnd': dnd,
   };
 
   static SessionConfig fromJson(Map<String, dynamic> j) => SessionConfig(
@@ -180,12 +199,16 @@ class SessionConfig {
     warnings: ((j['warnings'] as List?) ?? const [2])
         .map((e) => (e as num).toInt())
         .toSet(),
-    overtime: j['overtime'] as bool? ?? true,
+    // Versions before 1.9 stored overtime as on/off, every 30 s.
+    overtimeEverySec:
+        (j['overtimeEverySec'] as num?)?.toInt() ??
+        ((j['overtime'] as bool? ?? true) ? 30 : 0),
     countIn: (j['countIn'] as num?)?.toInt() ?? 5,
     sections: ((j['sections'] as List?) ?? const [])
         .map((e) => Section.fromJson(e as Map<String, dynamic>))
         .toList(),
     volumeControl: j['volumeControl'] as bool? ?? true,
+    dnd: j['dnd'] as bool? ?? false,
   );
 
   static Future<SessionConfig> load() async {
@@ -203,7 +226,7 @@ class SessionConfig {
       warnings: (p.getStringList('warnings') ?? const ['2'])
           .map(int.parse)
           .toSet(),
-      overtime: p.getBool('overtime') ?? true,
+      overtimeEverySec: (p.getBool('overtime') ?? true) ? 30 : 0,
       countIn: p.getInt('countIn') ?? 5,
     );
   }
@@ -272,6 +295,21 @@ class Preset {
   }
 }
 
+/// What the phone allows Tactus to do.
+class Permissions {
+  final bool notifications;
+  final bool battery;
+  final bool dnd;
+  const Permissions({
+    required this.notifications,
+    required this.battery,
+    required this.dnd,
+  });
+
+  /// Everything the timer needs to be reliable (DND is optional).
+  bool get essentials => notifications && battery;
+}
+
 /// Live snapshot of the native session.
 class EngineState {
   final bool running;
@@ -304,26 +342,76 @@ class Engine {
     int countInMs = 0,
     int overtimeEveryMs = 0,
     bool volumeControl = false,
+    bool dnd = false,
   }) => _ch.invokeMethod('start', {
     'totalMs': totalMs,
     'countInMs': countInMs,
     'overtimeEveryMs': overtimeEveryMs,
     'cueTimes': cues.map((c) => c.atMs).toList(),
     'cuePatterns': cues.map((c) => c.cue.id).toList(),
+    // The user's own vibrations, so the service plays what they chose.
+    'patterns': jsonEncode(cueStyles.patternDefs()),
+    'volumeControl': volumeControl,
+    'dnd': dnd,
   });
 
   static Future<void> startSession(SessionConfig c) => start(
     totalMs: c.totalMs,
     cues: c.plan(),
     countInMs: c.countIn * 1000,
-    overtimeEveryMs: c.overtime ? SessionConfig.overtimeEveryMs : 0,
+    overtimeEveryMs: c.overtimeEverySec * 1000,
+    volumeControl: c.volumeControl,
+    dnd: c.dnd,
   );
 
   static Future<void> pause() => _ch.invokeMethod('pause');
   static Future<void> resume() => _ch.invokeMethod('resume');
   static Future<void> stop() => _ch.invokeMethod('stop');
-  static Future<void> preview(String pattern) =>
-      _ch.invokeMethod('preview', {'pattern': pattern});
+
+  /// Plays a cue as the user has set it up.
+  static Future<void> preview(String id) => previewRaw(
+    cueStyles.segments(id),
+    cueStyles.amplitude(id),
+  );
+
+  /// Plays any rhythm, e.g. one being edited.
+  static Future<void> previewRaw(List<int> timings, int amp) async {
+    try {
+      await _ch.invokeMethod('previewRaw', {'timings': timings, 'amp': amp});
+    } on MissingPluginException {
+      // No engine (tests).
+    }
+  }
+
+  /// Starts or stops a steady buzz, for tapping in a rhythm.
+  static Future<void> buzz(bool on) async {
+    try {
+      await _ch.invokeMethod('buzz', {'on': on});
+    } on MissingPluginException {
+      // No engine (tests).
+    }
+  }
+
+  /// Which of the things that keep the timer reliable are allowed.
+  static Future<Permissions> permissions() async {
+    try {
+      final m =
+          await _ch.invokeMapMethod<String, Object?>('permissions') ?? {};
+      return Permissions(
+        notifications: m['notifications'] != false,
+        battery: m['battery'] != false,
+        dnd: m['dnd'] == true,
+      );
+    } catch (_) {
+      return const Permissions(notifications: true, battery: true, dnd: true);
+    }
+  }
+
+  /// Opens the battery-optimisation exemption dialog.
+  static Future<void> requestBattery() => _ch.invokeMethod('requestBattery');
+
+  /// Opens the Do Not Disturb access page in system settings.
+  static Future<void> requestDnd() => _ch.invokeMethod('requestDnd');
 
   /// Switches the home-screen icon to the given colour theme.
   static Future<void> setIcon(String id) =>
@@ -366,3 +454,25 @@ String clockFloor(int ms) {
       ? '$h:${m.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}'
       : '$m:${sec.toString().padLeft(2, '0')}';
 }
+
+/// Talk length in words: "45 min", "1 h", "1 h 30 min".
+String minutesLabel(int m) {
+  if (m < 60) return '$m min';
+  final h = m ~/ 60, r = m % 60;
+  return r == 0 ? '$h h' : '$h h $r min';
+}
+
+/// The setup being edited, shared by every tab and saved on each change.
+class TalkStore extends ChangeNotifier {
+  SessionConfig config = const SessionConfig();
+
+  Future<void> load() async => config = await SessionConfig.load();
+
+  void set(SessionConfig next) {
+    config = next;
+    notifyListeners();
+    next.save();
+  }
+}
+
+final talk = TalkStore();

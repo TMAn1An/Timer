@@ -2,10 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'cues.dart';
 import 'engine.dart';
+import 'screens/home.dart';
 import 'screens/onboarding.dart';
 import 'screens/session.dart';
-import 'screens/setup.dart';
 import 'settings.dart';
 import 'theme.dart';
 
@@ -13,13 +14,14 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   final prefs = await SharedPreferences.getInstance();
-  final config = await SessionConfig.load();
+  await talk.load();
+  await cueStyles.load();
   final state = await Engine.state();
   await appSettings.load();
   runApp(
     TactusApp(
       onboarded: prefs.getBool('onboarded') ?? false,
-      config: config,
+      config: talk.config,
       resume: state.running,
     ),
   );
@@ -42,6 +44,7 @@ class TactusApp extends StatefulWidget {
 
 class _TactusAppState extends State<TactusApp> {
   late bool _onboarded = widget.onboarded;
+  bool _firstSetup = false;
   final _nav = GlobalKey<NavigatorState>();
 
   @override
@@ -91,8 +94,13 @@ class _TactusAppState extends State<TactusApp> {
         );
       },
       home: _onboarded
-          ? SetupScreen(initial: widget.config)
-          : OnboardingScreen(onDone: () => setState(() => _onboarded = true)),
+          ? HomeShell(openSetup: _firstSetup)
+          : OnboardingScreen(
+              onDone: () => setState(() {
+                _onboarded = true;
+                _firstSetup = true;
+              }),
+            ),
     );
   }
 }

@@ -9,41 +9,18 @@ import '../theme.dart';
 
 const _radius = BorderRadius.all(Radius.circular(12));
 
-/// Opens a short explanation in a bottom sheet, so screens stay free of
-/// helper text while the detail is one tap away.
-Future<void> showInfo(BuildContext context, String title, String body) {
-  final p = context.pal;
-  return showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: p.paper,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
-    builder: (context) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: p.rule,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text(title, style: Type.title(p.ink).copyWith(fontSize: 26)),
-            const SizedBox(height: 10),
-            Text(body, style: Type.body(p.ink)),
-            const SizedBox(height: 24),
-            BigButton('Done', onPressed: () => Navigator.of(context).pop()),
-          ],
-        ),
+/// The small bar at the top of a bottom sheet.
+class SheetHandle extends StatelessWidget {
+  const SheetHandle({super.key});
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Container(
+      width: 36,
+      height: 4,
+      decoration: BoxDecoration(
+        color: context.pal.rule,
+        borderRadius: BorderRadius.circular(2),
       ),
     ),
   );
@@ -222,50 +199,577 @@ Future<String?> pickSectionCue(
   );
 }
 
-/// Small circled "i" that opens [showInfo].
-class InfoDot extends StatelessWidget {
+/// A setting heading with a one-line explanation under it, so nothing
+/// hides behind an info icon.
+class FieldLabel extends StatelessWidget {
   final String title;
-  final String body;
-  final Color? color;
-  const InfoDot(this.title, this.body, {super.key, this.color});
+  final String? hint;
+  final Widget? trailing;
+  const FieldLabel(this.title, {super.key, this.hint, this.trailing});
 
   @override
   Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: 'About $title',
-      visualDensity: VisualDensity.compact,
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-      onPressed: () => showInfo(context, title, body),
-      icon: Icon(
-        Icons.info_outline,
-        size: 19,
-        color: color ?? context.pal.grey,
+    final p = context.pal;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Type.head(p.ink)),
+                if (hint != null) ...[
+                  const SizedBox(height: 2),
+                  Text(hint!, style: Type.small(p.grey)),
+                ],
+              ],
+            ),
+          ),
+          ?trailing,
+        ],
       ),
     );
   }
 }
 
-/// A field heading, with an optional info icon for its explanation.
-class FieldLabel extends StatelessWidget {
-  final String title;
-  final String? info;
-  final Widget? trailing;
-  const FieldLabel(this.title, {super.key, this.info, this.trailing});
+/// A block of choices that wraps onto more lines when it needs to, with an
+/// optional last "Custom" chip for values outside the list.
+class Chips<V> extends StatelessWidget {
+  final List<V> values;
+  final String Function(V) label;
+  final bool Function(V) selected;
+  final ValueChanged<V> onTap;
+
+  /// Shown as a last chip; selected when no listed value is.
+  final String? customLabel;
+  final bool customSelected;
+  final VoidCallback? onCustom;
+  const Chips({
+    super.key,
+    required this.values,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.customLabel,
+    this.customSelected = false,
+    this.onCustom,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final count = values.length + (customLabel != null ? 1 : 0);
+        // Up to five per line; long lists wrap into even rows.
+        final perRow = count <= 5 ? count : (count / ((count + 4) ~/ 5)).ceil();
+        const gap = 6.0;
+        final w = (box.maxWidth - gap * (perRow - 1)) / perRow;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final v in values)
+              SizedBox(
+                width: w,
+                child: _Chip(
+                  label: label(v),
+                  on: selected(v),
+                  onTap: () => onTap(v),
+                ),
+              ),
+            if (customLabel != null)
+              SizedBox(
+                width: w,
+                child: _Chip(
+                  label: customLabel!,
+                  on: customSelected,
+                  icon: customSelected ? null : Icons.edit_outlined,
+                  onTap: onCustom ?? () {},
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  final String label;
+  final bool on;
+  final IconData? icon;
+  final VoidCallback onTap;
+  const _Chip({
+    required this.label,
+    required this.on,
+    required this.onTap,
+    this.icon,
+  });
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    return SizedBox(
-      height: 40,
-      child: Row(
+    final fg = on ? p.onBrand : p.ink;
+    return Semantics(
+      button: true,
+      selected: on,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: on ? p.brand : p.tint,
+            borderRadius: _radius,
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 15, color: fg),
+                  const SizedBox(width: 4),
+                ],
+                Text(
+                  label,
+                  maxLines: 1,
+                  style: Type.small(fg, w: FontWeight.w700).copyWith(
+                    fontSize: 15,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A row with a title, a one-line explanation and a switch.
+class SwitchRow extends StatelessWidget {
+  final String title;
+  final String hint;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final Widget? below;
+  const SwitchRow({
+    super.key,
+    required this.title,
+    required this.hint,
+    required this.value,
+    required this.onChanged,
+    this.below,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+      decoration: BoxDecoration(color: p.tint, borderRadius: _radius),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: Type.head(p.ink)),
-          if (info != null) InfoDot(title, info!),
-          const Spacer(),
-          ?trailing,
+          MergeSemantics(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onChanged(!value),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: Type.head(p.ink)),
+                        const SizedBox(height: 2),
+                        Text(hint, style: Type.small(p.grey)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Switch(value: value, onChanged: onChanged),
+                ],
+              ),
+            ),
+          ),
+          ?below,
         ],
       ),
+    );
+  }
+}
+
+/// Asks for a whole number, e.g. a custom number of minutes.
+Future<int?> askNumber(
+  BuildContext context, {
+  required String title,
+  required String unit,
+  int? initial,
+  int min = 1,
+  int max = 600,
+}) {
+  final p = context.pal;
+  final ctrl = TextEditingController(text: initial?.toString() ?? '');
+  return showDialog<int>(
+    context: context,
+    builder: (context) {
+      String? error;
+      return StatefulBuilder(
+        builder: (context, setDialog) {
+          void done() {
+            final v = int.tryParse(ctrl.text.trim());
+            if (v == null || v < min || v > max) {
+              setDialog(() => error = 'Enter $min to $max');
+              return;
+            }
+            Navigator.of(context).pop(v);
+          }
+
+          return AlertDialog(
+            backgroundColor: p.paper,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.all(Radius.circular(20)),
+            ),
+            title: Text(title, style: Type.head(p.ink).copyWith(fontSize: 20)),
+            content: TextField(
+              controller: ctrl,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              style: Type.figure(28, p.ink),
+              onSubmitted: (_) => done(),
+              decoration: InputDecoration(
+                suffixText: unit,
+                suffixStyle: Type.head(p.grey),
+                errorText: error,
+                filled: true,
+                fillColor: p.tint,
+                border: const OutlineInputBorder(
+                  borderSide: BorderSide.none,
+                  borderRadius: _radius,
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Cancel'),
+              ),
+              TextButton(
+                onPressed: done,
+                child: const Text(
+                  'Set',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
+}
+
+/// Asks for a length in hours and minutes. Returns total minutes.
+Future<int?> askDuration(
+  BuildContext context, {
+  required String title,
+  required int initial,
+  int max = 600,
+}) {
+  final p = context.pal;
+  final hCtrl = TextEditingController(text: '${initial ~/ 60}');
+  final mCtrl = TextEditingController(text: '${initial % 60}');
+  return showDialog<int>(
+    context: context,
+    builder: (context) {
+      String? error;
+      return StatefulBuilder(
+        builder: (context, setDialog) {
+          void done() {
+            final h = int.tryParse(hCtrl.text.trim()) ?? 0;
+            final m = int.tryParse(mCtrl.text.trim()) ?? 0;
+            final total = h * 60 + m;
+            if (total < 1 || total > max) {
+              setDialog(() => error = 'Between 1 min and ${max ~/ 60} h');
+              return;
+            }
+            Navigator.of(context).pop(total);
+          }
+
+          InputDecoration deco(String unit) => InputDecoration(
+            suffixText: unit,
+            suffixStyle: Type.head(p.grey),
+            filled: true,
+            fillColor: p.tint,
+            border: const OutlineInputBorder(
+              borderSide: BorderSide.none,
+              borderRadius: _radius,
+            ),
+          );
+
+          return AlertDialog(
+            backgroundColor: p.paper,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.all(Radius.circular(20)),
+            ),
+            title: Text(title, style: Type.head(p.ink).copyWith(fontSize: 20)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: hCtrl,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        style: Type.figure(28, p.ink),
+                        decoration: deco('h'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: mCtrl,
+                        autofocus: true,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        style: Type.figure(28, p.ink),
+                        onSubmitted: (_) => done(),
+                        decoration: deco('min'),
+                      ),
+                    ),
+                  ],
+                ),
+                if (error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(error!, style: Type.small(p.red)),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Cancel'),
+              ),
+              TextButton(
+                onPressed: done,
+                child: const Text(
+                  'Set',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
+}
+
+/// Shows what the phone allows, with a button to fix each missing item.
+/// Re-checks whenever the app comes back from a system dialog or settings.
+class PermissionList extends StatefulWidget {
+  /// Ask for the notification permission as soon as this appears.
+  final bool promptOnShow;
+  const PermissionList({super.key, this.promptOnShow = false});
+
+  @override
+  State<PermissionList> createState() => _PermissionListState();
+}
+
+class _PermissionListState extends State<PermissionList>
+    with WidgetsBindingObserver {
+  Permissions? _perm;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _check().then((_) {
+      if (widget.promptOnShow && _perm?.notifications == false) {
+        _ask(Engine.requestNotifications);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _check();
+  }
+
+  Future<void> _check() async {
+    final perm = await Engine.permissions();
+    if (mounted) setState(() => _perm = perm);
+  }
+
+  Future<void> _ask(Future<void> Function() request) async {
+    try {
+      await request();
+    } catch (_) {}
+    // Some prompts don't pause the app; check again shortly anyway.
+    await Future<void>.delayed(const Duration(milliseconds: 800));
+    await _check();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final perm = _perm;
+    if (perm == null) return const SizedBox(height: 240);
+    return Column(
+      children: [
+        _PermissionRow(
+          icon: Icons.notifications_active_outlined,
+          title: 'Notifications',
+          hint:
+              'Keeps the timer alive with the screen off and puts a countdown on your lock screen.',
+          ok: perm.notifications,
+          onFix: () => _ask(Engine.requestNotifications),
+        ),
+        _PermissionRow(
+          icon: Icons.battery_charging_full_outlined,
+          title: 'No battery limits',
+          hint:
+              'Stops the phone from putting Tactus to sleep during a long talk.',
+          ok: perm.battery,
+          onFix: () => _ask(Engine.requestBattery),
+        ),
+        _PermissionRow(
+          icon: Icons.do_not_disturb_on_outlined,
+          title: 'Do Not Disturb access',
+          hint:
+              'Optional. Lets Tactus silence calls and messages while you talk. Find Tactus in the list and switch it on.',
+          ok: perm.dnd,
+          onFix: () => _ask(Engine.requestDnd),
+        ),
+      ],
+    );
+  }
+}
+
+class _PermissionRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String hint;
+  final bool ok;
+  final VoidCallback onFix;
+  const _PermissionRow({
+    required this.icon,
+    required this.title,
+    required this.hint,
+    required this.ok,
+    required this.onFix,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+      decoration: BoxDecoration(color: p.tint, borderRadius: _radius),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(icon, color: p.brand, size: 22),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Type.head(p.ink)),
+                const SizedBox(height: 2),
+                Text(hint, style: Type.small(p.grey)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          if (ok)
+            Container(
+              height: 38,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              alignment: Alignment.center,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.check_circle, size: 18, color: p.brand),
+                  const SizedBox(width: 4),
+                  Text('On', style: Type.small(p.brand, w: FontWeight.w700)),
+                ],
+              ),
+            )
+          else
+            SizedBox(
+              height: 38,
+              child: TextButton(
+                onPressed: onFix,
+                style: TextButton.styleFrom(
+                  backgroundColor: p.brand,
+                  foregroundColor: p.onBrand,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  shape: const RoundedRectangleBorder(borderRadius: _radius),
+                ),
+                child: const Text(
+                  'Allow',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A thin progress bar made of one segment per step.
+class StepBar extends StatelessWidget {
+  final int count;
+  final int current;
+  const StepBar({super.key, required this.count, required this.current});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Row(
+      children: [
+        for (var i = 0; i < count; i++)
+          Expanded(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              height: 4,
+              margin: EdgeInsets.only(right: i < count - 1 ? 4 : 0),
+              decoration: BoxDecoration(
+                color: i <= current ? p.brand : p.tint,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -365,28 +869,67 @@ class Rhythm extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
-    final c = color ?? (cue.urgent ? p.red : p.brand);
-    final msPerPx = longestMs / width;
-    final s = cue.segments;
+    return ListenableBuilder(
+      listenable: cueStyles,
+      builder: (context, _) => RhythmBars(
+        segments: cueStyles.segments(cue.id),
+        amplitude: cueStyles.amplitude(cue.id),
+        color: color ?? (cue.urgent ? context.pal.red : context.pal.brand),
+        height: height,
+        width: width,
+      ),
+    );
+  }
+}
+
+/// Bars for any gap/buzz list. Weaker vibrations are drawn shorter.
+/// Rhythms longer than [Rhythm.longestMs] are squeezed to fit [width].
+class RhythmBars extends StatelessWidget {
+  final List<int> segments;
+  final int amplitude;
+  final Color color;
+  final double height;
+  final double width;
+  const RhythmBars({
+    super.key,
+    required this.segments,
+    required this.color,
+    this.amplitude = 255,
+    this.height = 8,
+    this.width = 120,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final s = segments;
+    final total = s.fold<int>(0, (a, b) => a + b);
+    final msPerPx = math.max(Rhythm.longestMs, total) / width;
+    final h = height * (0.45 + 0.55 * (amplitude / 255)).clamp(0.45, 1.0);
     return SizedBox(
       height: height,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (var i = 0; i < s.length; i++)
-            if (i.isEven)
-              SizedBox(width: s[i] / msPerPx)
-            else
-              Container(
-                width: math.max(4, s[i] / msPerPx),
-                height: height * (cue.strength < 1 ? 0.5 : 1),
-                decoration: BoxDecoration(
-                  color: c,
-                  borderRadius: BorderRadius.circular(height / 2),
-                ),
-              ),
-        ],
+      width: width,
+      child: ClipRect(
+        child: OverflowBox(
+          alignment: Alignment.centerLeft,
+          maxWidth: double.infinity,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < s.length; i++)
+                if (i.isEven)
+                  SizedBox(width: s[i] / msPerPx)
+                else
+                  Container(
+                    width: math.max(3, s[i] / msPerPx),
+                    height: h,
+                    decoration: BoxDecoration(
+                      color: color,
+                      borderRadius: BorderRadius.circular(height / 2),
+                    ),
+                  ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -418,13 +961,14 @@ class CueRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(cue.name, style: Type.head(p.ink)),
+                  const SizedBox(height: 2),
+                  Text(cue.meaning, style: Type.small(p.grey)),
                   const SizedBox(height: 10),
                   Rhythm(cue),
                 ],
               ),
             ),
-            InfoDot(cue.name, '${cue.feel} ${cue.meaning}'),
-            const SizedBox(width: 6),
+            const SizedBox(width: 12),
             GestureDetector(
               onTap: feel,
               child: AnimatedContainer(
@@ -829,6 +1373,47 @@ class _HoldToConfirmState extends State<HoldToConfirm>
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Large title at the top of a tab, scrolling with its content.
+class TabHeader extends StatelessWidget {
+  final String title;
+  final String? hint;
+  final Widget? trailing;
+  const TabHeader(this.title, {super.key, this.hint, this.trailing});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          MediaQuery.paddingOf(context).top + 18,
+          12,
+          18,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: Type.title(p.ink)),
+                  if (hint != null) ...[
+                    const SizedBox(height: 6),
+                    Text(hint!, style: Type.body(p.grey)),
+                  ],
+                ],
+              ),
+            ),
+            ?trailing,
+          ],
         ),
       ),
     );

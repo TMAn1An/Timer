@@ -8,6 +8,60 @@ import '../engine.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
+/// Starts a talk. If something that keeps the timer reliable is missing,
+/// asks for it first, with a way to start anyway.
+Future<void> startTalk(BuildContext context, SessionConfig config) async {
+  final perm = await Engine.permissions();
+  if (!context.mounted) return;
+  if (!perm.essentials || (config.dnd && !perm.dnd)) {
+    final go = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.pal.paper,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        final p = context.pal;
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SheetHandle(),
+                const SizedBox(height: 20),
+                Text(
+                  'Before you start',
+                  style: Type.title(p.ink).copyWith(fontSize: 26),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Without these, the phone may stop the timer while it is in your pocket.',
+                  style: Type.body(p.grey),
+                ),
+                const SizedBox(height: 16),
+                const PermissionList(),
+                const SizedBox(height: 8),
+                BigButton(
+                  'Start the talk',
+                  onPressed: () => Navigator.of(context).pop(true),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (go != true || !context.mounted) return;
+  }
+  await Engine.startSession(config);
+  if (!context.mounted) return;
+  final nav = Navigator.of(context);
+  nav.popUntil((r) => r.isFirst);
+  nav.push(MaterialPageRoute(builder: (_) => SessionScreen(config: config)));
+}
+
 class SessionScreen extends StatefulWidget {
   /// The config used to start the session, for drawing the plan.
   final SessionConfig config;
@@ -133,13 +187,11 @@ class _SessionScreenState extends State<SessionScreen> {
                       children: [
                         Text(status, style: Type.head(white)),
                         const Spacer(),
-                        InfoDot(
-                          'While you present',
-                          widget.config.volumeControl
-                              ? 'You can lock the screen and put the phone away. The timer keeps running and every cue still vibrates. Press volume down twice to pause or resume. The screen turns red in the last minute. To stop, press and hold the end button.'
-                              : 'You can lock the screen and put the phone away. The timer keeps running and every cue still vibrates. The screen turns red in the last minute. To stop, press and hold the end button.',
-                          color: soft,
-                        ),
+                        if (widget.config.hasSections && !countIn)
+                          Text(
+                            'of ${clockFloor(total)}',
+                            style: Type.small(soft, w: FontWeight.w600),
+                          ),
                       ],
                     ),
                     Expanded(
@@ -215,8 +267,13 @@ class _SessionScreenState extends State<SessionScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Text('of ${clockFloor(total)}', style: Type.head(soft)),
+                        if (!widget.config.hasSections || countIn) ...[
+                          const SizedBox(width: 12),
+                          Text(
+                            'of ${clockFloor(total)}',
+                            style: Type.head(soft),
+                          ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 12),
@@ -257,6 +314,17 @@ class _SessionScreenState extends State<SessionScreen> {
                           ),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 10),
+                    Center(
+                      child: Text(
+                        countIn
+                            ? 'Lock the screen. Cues still vibrate.'
+                            : widget.config.volumeControl
+                            ? 'Press a volume button twice to ${s.paused ? 'resume' : 'pause'}.'
+                            : 'Lock the screen any time. Cues still vibrate.',
+                        style: Type.small(soft),
+                      ),
                     ),
                   ],
                 ),

@@ -7,59 +7,216 @@ import '../cues.dart';
 import '../engine.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
-import 'appearance.dart';
 import 'library.dart';
+import 'presets.dart';
 import 'session.dart';
 
-class SetupScreen extends StatefulWidget {
-  final SessionConfig initial;
-  const SetupScreen({super.key, required this.initial});
+/// The steps of the guided setup, in order.
+enum SetupStep {
+  length('Length', 'How long is your talk?'),
+  cues('During the talk', 'What should you feel?'),
+  ends('Start and finish', 'Before and after'),
+  review('Review', 'Your cue sheet');
 
-  @override
-  State<SetupScreen> createState() => _SetupScreenState();
+  final String short;
+  final String title;
+  const SetupStep(this.short, this.title);
 }
 
-class _SetupScreenState extends State<SetupScreen> {
-  late SessionConfig c = widget.initial;
-  Timer? _repeat;
+/// Guided setup: one topic per screen, with Back and Next. Every change is
+/// saved straight away, so leaving early never loses anything.
+class SetupFlow extends StatefulWidget {
+  final SetupStep start;
+  const SetupFlow({super.key, this.start = SetupStep.length});
 
-  static const quick = [5, 10, 15, 20, 30, 45, 60];
+  @override
+  State<SetupFlow> createState() => _SetupFlowState();
+}
 
-  void _set(SessionConfig next) {
-    setState(() => c = next);
-    next.save();
-  }
+class _SetupFlowState extends State<SetupFlow> {
+  late int _step = widget.start.index;
+  final _scroll = ScrollController();
 
-  void _step(int d) {
-    final m = (c.baseMinutes + d).clamp(1, 180);
-    if (m != c.baseMinutes) {
-      HapticFeedback.selectionClick();
-      _set(c.copyWith(minutes: m));
+  SessionConfig get c => talk.config;
+  void _set(SessionConfig next) => talk.set(next);
+
+  void _go(int step) {
+    if (step < 0) {
+      Navigator.of(context).pop();
+      return;
     }
+    setState(() => _step = step);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
-
-  void _startRepeat(int d) {
-    _repeat?.cancel();
-    _repeat = Timer.periodic(const Duration(milliseconds: 90), (_) => _step(d));
-  }
-
-  void _stopRepeat() => _repeat?.cancel();
 
   @override
   void dispose() {
-    _repeat?.cancel();
+    _scroll.dispose();
     super.dispose();
   }
 
-  Future<void> _start() async {
-    await Engine.requestNotifications();
-    await Engine.startSession(c);
-    if (!mounted) return;
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => SessionScreen(config: c)));
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final step = SetupStep.values[_step];
+    final last = _step == SetupStep.values.length - 1;
+    return ListenableBuilder(
+      listenable: talk,
+      builder: (context, _) => Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            tooltip: 'Close',
+            icon: const Icon(Icons.close),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          title: Text(
+            'Step ${_step + 1} of ${SetupStep.values.length}',
+            style: Type.small(p.grey, w: FontWeight.w600).copyWith(
+              fontSize: 15,
+            ),
+          ),
+          actions: [
+            if (!last)
+              TextButton(
+                onPressed: () => _go(SetupStep.values.length - 1),
+                child: const Text('Skip to review'),
+              ),
+            const SizedBox(width: 8),
+          ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(12),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: StepBar(
+                count: SetupStep.values.length,
+                current: _step,
+              ),
+            ),
+          ),
+        ),
+        body: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          child: ListView(
+            key: ValueKey(_step),
+            controller: _scroll,
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+            children: [
+              Text(step.title, style: Type.title(p.ink)),
+              const SizedBox(height: 20),
+              ...switch (step) {
+                SetupStep.length => _lengthStep(),
+                SetupStep.cues => _cuesStep(),
+                SetupStep.ends => _endsStep(),
+                SetupStep.review => _reviewStep(),
+              },
+            ],
+          ),
+        ),
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+            decoration: BoxDecoration(
+              color: p.paper,
+              border: Border(top: BorderSide(color: p.rule)),
+            ),
+            child: Row(
+              children: [
+                if (_step > 0) ...[
+                  SizedBox(
+                    width: 110,
+                    child: BigButton(
+                      'Back',
+                      soft: true,
+                      onPressed: () => _go(_step - 1),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: last
+                      ? BigButton(
+                          'Start ${minutesLabel(c.minutes)} talk',
+                          onPressed: () => startTalk(context, c),
+                        )
+                      : BigButton(
+                          'Next: ${SetupStep.values[_step + 1].short}',
+                          onPressed: () => _go(_step + 1),
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
-  // ---- sections ----
+  // ---- Step 1: length and sections ----------------------------------------
+
+  List<Widget> _lengthStep() {
+    final p = context.pal;
+    return [
+      _LengthCard(
+        config: c,
+        onStep: (d) => _set(c.copyWith(minutes: c.baseMinutes + d)),
+      ),
+      const SizedBox(height: 12),
+      if (!c.hasSections) ...[
+        Chips<int>(
+          values: SessionConfig.lengthChoices,
+          label: (m) => m < 60 ? '$m' : '${m ~/ 60}h${m % 60 == 0 ? '' : ' ${m % 60}'}',
+          selected: (m) => c.minutes == m,
+          onTap: (m) => _set(c.copyWith(minutes: m)),
+          customLabel: 'Other',
+          customSelected: !SessionConfig.lengthChoices.contains(c.minutes),
+          onCustom: () async {
+            final m = await askDuration(
+              context,
+              title: 'Talk length',
+              initial: c.minutes,
+              max: SessionConfig.maxMinutes,
+            );
+            if (m != null) _set(c.copyWith(minutes: m));
+          },
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Up to ${SessionConfig.maxMinutes ~/ 60} hours. Hold + or − to change faster.',
+          style: Type.small(p.grey),
+        ),
+      ],
+      const SizedBox(height: 24),
+      SwitchRow(
+        title: 'Split into sections',
+        hint: c.hasSections
+            ? 'The talk length is the sum of the parts.'
+            : 'Name the parts of your talk and feel when to move on.',
+        value: c.hasSections,
+        onChanged: _toggleSections,
+      ),
+      if (c.hasSections) ...[
+        const SizedBox(height: 12),
+        for (var i = 0; i < c.sections.length; i++)
+          _SectionRow(
+            section: c.sections[i],
+            onRename: () => _rename(i),
+            onCue: i == 0 ? null : () => _pickCue(i),
+            onMinutes: (m) =>
+                _editSection(i, c.sections[i].copyWith(minutes: m)),
+            onCustomMinutes: () => _customSectionMinutes(i),
+            onDelete: c.sections.length > 1 ? () => _editSection(i, null) : null,
+          ),
+        if (c.sections.length < SessionConfig.maxSections)
+          BigButton('Add section', soft: true, onPressed: _addSection),
+        const SizedBox(height: 6),
+        Text(
+          'Tap a name to rename it, or the vibration under it to change how that part starts.',
+          style: Type.small(p.grey),
+        ),
+      ],
+    ];
+  }
 
   void _toggleSections(bool on) {
     if (on == c.hasSections) return;
@@ -70,7 +227,7 @@ class _SetupScreenState extends State<SetupScreen> {
     final m = c.baseMinutes;
     final open = (m * 0.2).round().clamp(1, 60);
     final close = (m * 0.2).round().clamp(1, 60);
-    final main = (m - open - close).clamp(1, 180);
+    final main = (m - open - close).clamp(1, SessionConfig.maxMinutes);
     _set(
       c.copyWith(
         sections: [
@@ -109,6 +266,17 @@ class _SetupScreenState extends State<SetupScreen> {
     if (name != null) _editSection(i, c.sections[i].copyWith(name: name));
   }
 
+  Future<void> _customSectionMinutes(int i) async {
+    final m = await askNumber(
+      context,
+      title: c.sections[i].name,
+      unit: 'min',
+      initial: c.sections[i].minutes,
+      max: 300,
+    );
+    if (m != null) _editSection(i, c.sections[i].copyWith(minutes: m));
+  }
+
   Future<void> _pickCue(int i) async {
     final id = await pickSectionCue(
       context,
@@ -118,258 +286,472 @@ class _SetupScreenState extends State<SetupScreen> {
     if (id != null) _editSection(i, c.sections[i].copyWith(cue: id));
   }
 
-  // ---- presets ----
+  // ---- Step 2: checkpoints and warnings -----------------------------------
 
-  Future<void> _openPresets() async {
-    final picked = await showModalBottomSheet<SessionConfig>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: context.pal.paper,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+  List<Widget> _cuesStep() {
+    final p = context.pal;
+    // Suggested warnings that fit the talk, plus any custom ones chosen.
+    final warnValues = {
+      ...SessionConfig.warningChoices.where((m) => m < c.minutes),
+      ...c.warnings,
+    }.toList()..sort();
+    final cpCustom = !SessionConfig.checkpointChoices.contains(c.checkpoint);
+    return [
+      const FieldLabel(
+        'Checkpoints',
+        hint: 'Two quick taps, so you know where you are.',
       ),
-      builder: (_) => _PresetSheet(current: c),
-    );
-    if (picked != null) _set(picked);
+      Chips<int>(
+        values: SessionConfig.checkpointChoices
+            .where((v) => v <= 0 || v < c.minutes)
+            .toList(),
+        label: (v) => switch (v) {
+          0 => 'Off',
+          -1 => 'Half',
+          _ => '$v min',
+        },
+        selected: (v) => c.checkpoint == v,
+        onTap: (v) => _set(c.copyWith(checkpoint: v)),
+        customLabel: cpCustom ? '${c.checkpoint} min' : 'Other',
+        customSelected: cpCustom,
+        onCustom: () async {
+          final m = await askNumber(
+            context,
+            title: 'A checkpoint every',
+            unit: 'min',
+            initial: c.checkpoint > 0 ? c.checkpoint : null,
+            max: SessionConfig.maxMinutes,
+          );
+          if (m != null) _set(c.copyWith(checkpoint: m));
+        },
+      ),
+      const SizedBox(height: 6),
+      Text(
+        switch (c.checkpoint) {
+          0 => 'No checkpoints.',
+          -1 => 'One at the halfway point.',
+          _ => 'Every ${c.checkpoint} min. Skipped when another cue is near.',
+        },
+        style: Type.small(p.grey),
+      ),
+      const SizedBox(height: 28),
+      const FieldLabel(
+        'Time-left warnings',
+        hint: 'Three firm beats when this many minutes are left. Pick any.',
+      ),
+      Chips<int>(
+        values: warnValues,
+        label: (m) => '$m min',
+        selected: (m) => c.warnings.contains(m),
+        onTap: (m) {
+          final w = {...c.warnings};
+          w.contains(m) ? w.remove(m) : w.add(m);
+          _set(c.copyWith(warnings: w));
+        },
+        customLabel: 'Add',
+        onCustom: () async {
+          final m = await askNumber(
+            context,
+            title: 'Warn me with this much left',
+            unit: 'min',
+            max: (c.minutes - 1).clamp(1, SessionConfig.maxMinutes),
+          );
+          if (m != null) _set(c.copyWith(warnings: {...c.warnings, m}));
+        },
+      ),
+      const SizedBox(height: 6),
+      Text(
+        c.activeWarnings.isEmpty
+            ? 'No warnings. You will still feel Time’s up.'
+            : '${c.activeWarnings.contains(1) ? 'The 1 min warning plays Last call. ' : ''}'
+                  '${c.warnings.length > c.activeWarnings.length ? 'Warnings longer than the talk are skipped.' : ''}',
+        style: Type.small(p.grey),
+      ),
+      const SizedBox(height: 28),
+      _LinkRow(
+        icon: Icons.tune,
+        title: 'Change how cues feel',
+        hint: 'Pick a rhythm, strength and repeat for each cue.',
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const CuesScreen(standalone: true)),
+        ),
+      ),
+    ];
+  }
+
+  // ---- Step 3: count-in, overtime and controls ----------------------------
+
+  List<Widget> _endsStep() {
+    final p = context.pal;
+    final countCustom = !SessionConfig.countInChoices.contains(c.countIn);
+    final otCustom = !SessionConfig.overtimeChoices.contains(c.overtimeEverySec);
+    String secs(int s) => s < 60 ? '$s s' : '${s ~/ 60} min';
+    return [
+      const FieldLabel(
+        'Count-in',
+        hint: 'Time to pocket the phone after you press Start.',
+      ),
+      Chips<int>(
+        values: SessionConfig.countInChoices,
+        label: (s) => s == 0 ? 'None' : '$s s',
+        selected: (s) => c.countIn == s,
+        onTap: (s) => _set(c.copyWith(countIn: s)),
+        customLabel: countCustom ? '${c.countIn} s' : null,
+        customSelected: countCustom,
+      ),
+      const SizedBox(height: 28),
+      const FieldLabel(
+        'Overtime nudges',
+        hint: 'After Time’s up, two long buzzes repeat until you end.',
+      ),
+      Chips<int>(
+        values: SessionConfig.overtimeChoices,
+        label: (s) => s == 0 ? 'Off' : secs(s),
+        selected: (s) => c.overtimeEverySec == s,
+        onTap: (s) => _set(c.copyWith(overtimeEverySec: s)),
+        customLabel: otCustom ? secs(c.overtimeEverySec) : null,
+        customSelected: otCustom,
+      ),
+      const SizedBox(height: 28),
+      Text('While you present', style: Type.head(p.ink)),
+      const SizedBox(height: 10),
+      SwitchRow(
+        title: 'Volume buttons',
+        hint:
+            'Press a volume button twice quickly to pause or resume, even with the screen locked.',
+        value: c.volumeControl,
+        onChanged: (v) => _set(c.copyWith(volumeControl: v)),
+      ),
+      const SizedBox(height: 10),
+      _DndRow(
+        value: c.dnd,
+        onChanged: (v) => _set(c.copyWith(dnd: v)),
+      ),
+    ];
+  }
+
+  // ---- Step 4: review ------------------------------------------------------
+
+  List<Widget> _reviewStep() {
+    final p = context.pal;
+    final plan = c.plan();
+    final names = {
+      for (var i = 1; i < c.sections.length; i++)
+        c.sectionStarts[i]: c.sections[i].name,
+    };
+    return [
+      Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: p.brand,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 120,
+              child: ClockDial(
+                totalMs: c.totalMs,
+                elapsedMs: 0,
+                cues: plan,
+                style: DialStyle.field(p.brand),
+                sectionStarts: c.sectionStarts,
+              ),
+            ),
+            const SizedBox(width: 20),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      minutesLabel(c.minutes),
+                      style: Type.figure(34, p.onBrand),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${plan.length} cues'
+                    '${c.hasSections ? ' · ${c.sections.length} sections' : ''}',
+                    style: Type.small(
+                      p.onBrand.withValues(alpha: 0.8),
+                      w: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 20),
+      Text(
+        'Every vibration you will feel, in order.',
+        style: Type.small(p.grey),
+      ),
+      const SizedBox(height: 4),
+      CueSheet(cues: plan, labels: names),
+      if (c.overtime)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Text(
+            'Then Overtime every ${c.overtimeEverySec < 60 ? '${c.overtimeEverySec} s' : '${c.overtimeEverySec ~/ 60} min'} until you end.',
+            style: Type.small(p.grey),
+          ),
+        ),
+      const SizedBox(height: 24),
+      BigButton(
+        'Save as preset',
+        soft: true,
+        onPressed: () => savePreset(context, c),
+      ),
+    ];
+  }
+}
+
+/// The talk length on the colour field, with a − / + stepper.
+class _LengthCard extends StatefulWidget {
+  final SessionConfig config;
+  final ValueChanged<int> onStep;
+  const _LengthCard({required this.config, required this.onStep});
+
+  @override
+  State<_LengthCard> createState() => _LengthCardState();
+}
+
+class _LengthCardState extends State<_LengthCard> {
+  Timer? _repeat;
+  int _ticks = 0;
+
+  void _step(int d) {
+    final m = widget.config.baseMinutes + d;
+    if (m < 1 || m > SessionConfig.maxMinutes) return;
+    HapticFeedback.selectionClick();
+    widget.onStep(d);
+  }
+
+  // Holding speeds up: 1 min steps at first, then 5 min steps.
+  void _hold(int d) {
+    _repeat?.cancel();
+    _ticks = 0;
+    _repeat = Timer.periodic(const Duration(milliseconds: 110), (_) {
+      _ticks++;
+      final big = _ticks > 12;
+      final base = widget.config.baseMinutes;
+      if (big && base % 5 != 0) {
+        _step(d > 0 ? 5 - base % 5 : -(base % 5));
+      } else {
+        _step(big ? d * 5 : d);
+      }
+    });
+  }
+
+  void _release() => _repeat?.cancel();
+
+  @override
+  void dispose() {
+    _repeat?.cancel();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final plan = c.plan();
-    const gap = SizedBox(height: 22);
-    final white70 = p.onBrand.withValues(alpha: 0.72);
-    final sectionNames = {
-      for (var i = 1; i < c.sections.length; i++)
-        c.sectionStarts[i]: c.sections[i].name,
-    };
-
-    return Scaffold(
-      body: Column(
+    final c = widget.config;
+    final m = c.minutes;
+    final soft = p.onBrand.withValues(alpha: 0.75);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
+      decoration: BoxDecoration(
+        color: p.brand,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AnnotatedRegion<SystemUiOverlayStyle>(
-            value: SystemUiOverlayStyle.light.copyWith(statusBarColor: p.brand),
-            child: Container(
-              color: p.brand,
-              child: SafeArea(
-                bottom: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 6, 20, 22),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            'Tactus',
-                            style: Type.figure(
-                              22,
-                              p.onBrand,
-                            ).copyWith(letterSpacing: 0),
-                          ),
-                          const Spacer(),
-                          _HeaderIcon(
-                            icon: Icons.bookmarks_outlined,
-                            tooltip: 'Presets',
-                            onTap: _openPresets,
-                          ),
-                          const SizedBox(width: 8),
-                          _HeaderIcon(
-                            icon: Icons.graphic_eq,
-                            tooltip: 'Cue library',
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => const LibraryScreen(),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          _HeaderIcon(
-                            icon: Icons.palette_outlined,
-                            tooltip: 'Appearance',
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => const AppearanceScreen(),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 18),
-                      Text('Talk length', style: Type.head(white70)),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Flexible(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.bottomLeft,
-                              child: Text(
-                                '${c.minutes}',
-                                style: Type.figure(112, p.onBrand),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: Text('min', style: Type.head(white70)),
-                          ),
-                          const Spacer(),
-                          if (!c.hasSections) ...[
-                            const SizedBox(width: 12),
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 6),
-                              child: _Stepper(
-                                onStep: _step,
-                                onHold: _startRepeat,
-                                onRelease: _stopRepeat,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 18),
-                      if (c.hasSections)
-                        _SectionStrip(sections: c.sections)
-                      else
-                        Segments<int>(
-                          onField: true,
-                          values: quick,
-                          label: (q) => '$q',
-                          selected: (q) => c.minutes == q,
-                          onTap: (q) => _set(c.copyWith(minutes: q)),
-                        ),
-                    ],
+          Text('Talk length', style: Type.head(soft)),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.bottomLeft,
+                  child: Text(
+                    m < 60
+                        ? '$m'
+                        : '${m ~/ 60}:${(m % 60).toString().padLeft(2, '0')}',
+                    style: Type.figure(88, p.onBrand),
                   ),
                 ),
               ),
-            ),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text(m < 60 ? 'min' : 'h', style: Type.head(soft)),
+              ),
+              const Spacer(),
+              if (!c.hasSections)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _cell(-1, Icons.remove, p),
+                      const SizedBox(width: 8),
+                      _cell(1, Icons.add, p),
+                    ],
+                  ),
+                ),
+            ],
           ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-              children: [
-                const FieldLabel(
-                  'Sections',
-                  info: 'Split the talk into named parts. You feel short, short, long when it is time to move on, and the live screen shows the part you are in. With sections on, the talk length is the sum of the parts.',
-                ),
-                Segments<bool>(
-                  values: const [false, true],
-                  label: (v) => v ? 'On' : 'Off',
-                  selected: (v) => c.hasSections == v,
-                  onTap: _toggleSections,
-                ),
-                if (c.hasSections) ...[
-                  const SizedBox(height: 10),
-                  for (var i = 0; i < c.sections.length; i++)
-                    _SectionRow(
-                      section: c.sections[i],
-                      onRename: () => _rename(i),
-                      onCue: i == 0 ? null : () => _pickCue(i),
-                      onMinutes: (m) =>
-                          _editSection(i, c.sections[i].copyWith(minutes: m)),
-                      onDelete: c.sections.length > 1
-                          ? () => _editSection(i, null)
-                          : null,
+          if (c.hasSections) ...[
+            const SizedBox(height: 14),
+            _SectionStrip(sections: c.sections),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _cell(int d, IconData icon, Pal p) => Semantics(
+    button: true,
+    label: d < 0 ? 'One minute less' : 'One minute more',
+    child: GestureDetector(
+      onTap: () => _step(d),
+      onLongPressStart: (_) => _hold(d),
+      onLongPressEnd: (_) => _release(),
+      onLongPressCancel: _release,
+      child: Container(
+        width: 52,
+        height: 52,
+        decoration: BoxDecoration(
+          color: p.onBrand,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Icon(icon, color: p.brand, size: 26),
+      ),
+    ),
+  );
+}
+
+/// Do Not Disturb switch that asks for access when it is missing.
+class _DndRow extends StatefulWidget {
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  const _DndRow({required this.value, required this.onChanged});
+
+  @override
+  State<_DndRow> createState() => _DndRowState();
+}
+
+class _DndRowState extends State<_DndRow> with WidgetsBindingObserver {
+  bool _access = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _check();
+  }
+
+  Future<void> _check() async {
+    final perm = await Engine.permissions();
+    if (mounted) setState(() => _access = perm.dnd);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return SwitchRow(
+      title: 'Do Not Disturb',
+      hint:
+          'Silences calls and messages while the talk runs. Your cues still come through.',
+      value: widget.value,
+      onChanged: (v) {
+        widget.onChanged(v);
+        if (v && !_access) Engine.requestDnd();
+      },
+      below: widget.value && !_access
+          ? Padding(
+              padding: const EdgeInsets.only(top: 10, right: 6),
+              child: Row(
+                children: [
+                  Icon(Icons.error_outline, size: 18, color: p.red),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Tactus needs access first.',
+                      style: Type.small(p.ink),
                     ),
-                  if (c.sections.length < 8)
-                    BigButton(
-                      'Add section',
-                      soft: true,
-                      onPressed: _addSection,
-                    ),
+                  ),
+                  TextButton(
+                    onPressed: Engine.requestDnd,
+                    child: const Text('Allow'),
+                  ),
                 ],
-                gap,
-                const FieldLabel(
-                  'Checkpoints',
-                  info: 'Two quick taps tell you a checkpoint has passed. Choose Half for a single cue at the midpoint, or a number for a cue every that many minutes. A checkpoint that lands within 20 seconds of another cue is left out so the two never blur.',
-                ),
-                Segments<int>(
-                  values: SessionConfig.checkpointChoices,
-                  label: (v) => switch (v) {
-                    0 => 'Off',
-                    -1 => 'Half',
-                    _ => '$v',
-                  },
-                  selected: (v) => c.checkpoint == v,
-                  onTap: (v) => _set(c.copyWith(checkpoint: v)),
-                ),
-                gap,
-                const FieldLabel(
-                  'Warnings',
-                  info: 'Three firm beats when that many minutes are left. Pick as many as you like. The 1 minute warning plays Last call instead: one long buzz, then two short. A warning longer than the talk is crossed out and skipped.',
-                ),
-                Segments<int>(
-                  values: SessionConfig.warningChoices,
-                  label: (m) => '$m',
-                  selected: (m) => c.warnings.contains(m),
-                  dimmed: (m) => m >= c.minutes,
-                  onTap: (m) {
-                    final w = {...c.warnings};
-                    w.contains(m) ? w.remove(m) : w.add(m);
-                    _set(c.copyWith(warnings: w));
-                  },
-                ),
-                gap,
-                const FieldLabel(
-                  'Count-in',
-                  info: 'A pause between pressing Start and the first tap, so you can put the phone away. The talk clock starts on that tap.',
-                ),
-                Segments<int>(
-                  values: SessionConfig.countInChoices,
-                  label: (s) => s == 0 ? 'None' : '$s sec',
-                  selected: (s) => c.countIn == s,
-                  onTap: (s) => _set(c.copyWith(countIn: s)),
-                ),
-                gap,
-                const FieldLabel(
-                  'Overtime nudges',
-                  info: 'After Time’s up, two long buzzes repeat every 30 seconds until you end the session.',
-                ),
-                Segments<bool>(
-                  values: const [false, true],
-                  label: (v) => v ? 'On' : 'Off',
-                  selected: (v) => c.overtime == v,
-                  onTap: (v) => _set(c.copyWith(overtime: v)),
-                ),
-                gap,
-                const FieldLabel(
-                  'Volume buttons',
-                  info: 'Press volume down twice quickly to pause or resume, without taking the phone out. On most phones this also works with the screen locked. While a talk runs, the volume buttons control Tactus instead of the volume.',
-                ),
-                Segments<bool>(
-                  values: const [false, true],
-                  label: (v) => v ? 'On' : 'Off',
-                  selected: (v) => c.volumeControl == v,
-                  onTap: (v) => _set(c.copyWith(volumeControl: v)),
-                ),
-                const SizedBox(height: 36),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
+              ),
+            )
+          : null,
+    );
+  }
+}
+
+/// A tappable row that leads to another screen.
+class _LinkRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String hint;
+  final VoidCallback onTap;
+  const _LinkRow({
+    required this.icon,
+    required this.title,
+    required this.hint,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Material(
+      color: p.tint,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          child: Row(
+            children: [
+              Icon(icon, color: p.brand),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Cue sheet', style: Type.title(p.ink)),
-                    const Spacer(),
-                    Text('${plan.length} cues', style: Type.small(p.grey)),
+                    Text(title, style: Type.head(p.ink)),
+                    const SizedBox(height: 2),
+                    Text(hint, style: Type.small(p.grey)),
                   ],
                 ),
-                const SizedBox(height: 8),
-                CueSheet(cues: plan, labels: sectionNames),
-              ],
-            ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-              child: BigButton(
-                'Start ${c.minutes}-minute talk',
-                onPressed: _start,
               ),
-            ),
+              Icon(Icons.chevron_right, color: p.grey),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -427,6 +809,7 @@ class _SectionStrip extends StatelessWidget {
   }
 }
 
+
 class _SectionRow extends StatelessWidget {
   final Section section;
   final VoidCallback onRename;
@@ -435,12 +818,14 @@ class _SectionRow extends StatelessWidget {
   /// with the Go tap.
   final VoidCallback? onCue;
   final ValueChanged<int> onMinutes;
+  final VoidCallback onCustomMinutes;
   final VoidCallback? onDelete;
   const _SectionRow({
     required this.section,
     required this.onRename,
     required this.onCue,
     required this.onMinutes,
+    required this.onCustomMinutes,
     required this.onDelete,
   });
 
@@ -502,17 +887,29 @@ class _SectionRow extends StatelessWidget {
             section.minutes > 1 ? () => onMinutes(section.minutes - 1) : null,
             'One minute less',
           ),
-          SizedBox(
-            width: 52,
-            child: Text(
-              '${section.minutes}m',
-              textAlign: TextAlign.center,
-              style: Type.figure(17, p.ink),
+          Semantics(
+            button: true,
+            label: 'Type minutes',
+            child: GestureDetector(
+              onTap: onCustomMinutes,
+              child: SizedBox(
+                width: 52,
+                height: 40,
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '${section.minutes}m',
+                      style: Type.figure(17, p.ink),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
           btn(
             Icons.add,
-            section.minutes < 120 ? () => onMinutes(section.minutes + 1) : null,
+            section.minutes < 300 ? () => onMinutes(section.minutes + 1) : null,
             'One minute more',
           ),
           const SizedBox(width: 6),
@@ -523,214 +920,6 @@ class _SectionRow extends StatelessWidget {
   }
 }
 
-/// Bottom sheet listing saved presets, with save-current.
-class _PresetSheet extends StatefulWidget {
-  final SessionConfig current;
-  const _PresetSheet({required this.current});
-
-  @override
-  State<_PresetSheet> createState() => _PresetSheetState();
-}
-
-class _PresetSheetState extends State<_PresetSheet> {
-  List<Preset>? _list;
-
-  @override
-  void initState() {
-    super.initState();
-    Preset.load().then((l) => setState(() => _list = l));
-  }
-
-  Future<void> _saveCurrent() async {
-    final name = await askName(context, title: 'Name this preset');
-    if (name == null || _list == null) return;
-    final list = [..._list!, Preset(name, widget.current)];
-    await Preset.saveAll(list);
-    setState(() => _list = list);
-  }
-
-  Future<void> _delete(int i) async {
-    final list = [..._list!]..removeAt(i);
-    await Preset.saveAll(list);
-    setState(() => _list = list);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final list = _list;
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          12,
-          20,
-          16 + MediaQuery.of(context).viewInsets.bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: p.rule,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text('Presets', style: Type.title(p.ink).copyWith(fontSize: 26)),
-            const SizedBox(height: 14),
-            if (list == null)
-              const SizedBox(height: 120)
-            else
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.of(context).size.height * 0.5,
-                ),
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (var i = 0; i < list.length; i++)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        decoration: BoxDecoration(
-                          color: p.tint,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () =>
-                              Navigator.of(context).pop(list[i].config),
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    list[i].name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Type.head(p.ink),
-                                  ),
-                                ),
-                                if (list[i].config.hasSections)
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 8),
-                                    child: Icon(
-                                      Icons.view_week_outlined,
-                                      size: 18,
-                                      color: p.grey,
-                                    ),
-                                  ),
-                                Text(
-                                  '${list[i].config.minutes} min',
-                                  style: Type.figure(16, p.brand),
-                                ),
-                                IconButton(
-                                  tooltip: 'Delete ${list[i].name}',
-                                  onPressed: () => _delete(i),
-                                  icon: Icon(
-                                    Icons.close,
-                                    size: 20,
-                                    color: p.grey,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 12),
-            BigButton('Save current setup', onPressed: _saveCurrent),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Square white-on-colour icon button for the colour header.
-class _HeaderIcon extends StatelessWidget {
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onTap;
-  const _HeaderIcon({
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: p.onBrand.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: onTap,
-          child: SizedBox(
-            width: 44,
-            height: 44,
-            child: Icon(icon, color: p.onBrand, size: 22),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Stepper extends StatelessWidget {
-  final ValueChanged<int> onStep;
-  final ValueChanged<int> onHold;
-  final VoidCallback onRelease;
-  const _Stepper({
-    required this.onStep,
-    required this.onHold,
-    required this.onRelease,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    Widget cell(int d, IconData icon) => Semantics(
-      button: true,
-      label: d < 0 ? 'One minute less' : 'One minute more',
-      child: GestureDetector(
-        onTap: () => onStep(d),
-        onLongPressStart: (_) => onHold(d),
-        onLongPressEnd: (_) => onRelease(),
-        onLongPressCancel: onRelease,
-        child: Container(
-          width: 54,
-          height: 54,
-          decoration: BoxDecoration(
-            color: p.onBrand,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Icon(icon, color: p.brand, size: 26),
-        ),
-      ),
-    );
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        cell(-1, Icons.remove),
-        const SizedBox(width: 8),
-        cell(1, Icons.add),
-      ],
-    );
-  }
-}
 
 /// Shows a section's start vibration; tap to change it.
 class _CueChip extends StatelessWidget {
@@ -746,7 +935,7 @@ class _CueChip extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 6),
         child: Row(
           children: [
-            Rhythm(cueGo, width: 70, height: 6),
+            Rhythm(cueGo, width: 44, height: 6),
             const SizedBox(width: 8),
             Text('Go', style: Type.small(p.grey)),
           ],
@@ -768,7 +957,7 @@ class _CueChip extends StatelessWidget {
               if (cue.id == 'silent')
                 Icon(Icons.vibration, size: 14, color: p.grey)
               else
-                Rhythm(cue, width: 70, height: 6),
+                Rhythm(cue, width: 44, height: 6),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
